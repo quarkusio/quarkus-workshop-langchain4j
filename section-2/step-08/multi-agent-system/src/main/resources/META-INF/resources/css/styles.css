@@ -148,6 +148,10 @@ td form {
     background-color: #9c27b0; /* Purple */
 }
 
+.status-pill-processing {
+    background-color: #607d8b; /* Blue grey */
+}
+
 /* Section background colors matching status colors */
 #rental-return-section {
     border-left: 5px solid #ffecb3;

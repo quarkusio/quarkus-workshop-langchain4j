@@ -36,7 +36,7 @@ Each step is a self-contained Quarkus application. To run any step, navigate to 
 
 To build the entire project from the root directory, run `./mvnw clean install`. This builds all modules in sequence.
 
-For the documentation, run `./mvnw -f docs quarkus:dev` from the root (Docker must be running for the Kroki diagram container). The documentation will be available at http://localhost:8080/. Run `./mvnw -f docs test` to check that the site still generates correctly. See `docs/README.md` for the full contribution guide.
+For the documentation, run the docs build from inside the `docs` directory: `cd docs && ../mvnw quarkus:dev` (Docker must be running for the Kroki diagram container). The documentation will be available at http://localhost:8080/. Run `cd docs && ../mvnw test` to check that the site still generates correctly. Do not run these as `./mvnw -f docs <goal>` from the repository root: the forked test JVM locates the Maven workspace from the working directory, resolves the root aggregator pom, and fails with `Failed to determine the Maven artifact` because the aggregator does not include the docs module. See `docs/README.md` for the full contribution guide.
 
 ## Development Conventions
 
@@ -133,7 +133,7 @@ Use bullet lists only when they genuinely aid readability: form field values, pr
 
 Start a step in dev mode with `./mvnw quarkus:dev`. Build without tests using `./mvnw clean package -DskipTests`. Run tests with `./mvnw test`. Clean build artifacts with `./mvnw clean`.
 
-For documentation, build with `./mvnw -f docs clean package`, test with `./mvnw -f docs test`, or serve with live reload using `./mvnw -f docs quarkus:dev`.
+For documentation, build with `cd docs && ../mvnw clean package`, test with `cd docs && ../mvnw test`, or serve with live reload using `cd docs && ../mvnw quarkus:dev`. Always run these from inside `docs`: the `-f docs` form from the root breaks the test bootstrap, which cannot find the docs project in the root aggregator's workspace.
 
 ## Workshop Resources
 

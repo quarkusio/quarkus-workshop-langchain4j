@@ -121,7 +121,7 @@ spec:
                 secretKeyRef:
                   name: miles-and-smiles
                   key: POSTGRES_DB
-            - name: QUARKUS_LANGCHAIN4J_OPENAI_BASE_URL
+            - name: OPENAI_BASE_URL
               valueFrom:
                 configMapKeyRef:
                   name: miles-and-smiles-config

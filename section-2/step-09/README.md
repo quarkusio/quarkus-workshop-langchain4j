@@ -138,10 +138,10 @@ The OpenAI base URL and model can be configured in `kubernetes/configmap.yaml`:
 ```yaml
 data:
   OPENAI_BASE_URL: "https://api.openai.com/v1"
-  OPENAI_MODEL_NAME: "gpt-4.1"
+  OPENAI_MODEL_NAME: "gpt-5.4-mini"
 ```
 
-Both values apply to the default chat model only. The advanced model used for cars estimated above $30,000 keeps the `gpt-5.1` name from `application.properties` and the default OpenAI endpoint. To change those as well, add the `QUARKUS_LANGCHAIN4J_OPENAI_ADVANCEDMODEL_CHAT_MODEL_MODEL_NAME` and `QUARKUS_LANGCHAIN4J_OPENAI_ADVANCEDMODEL_BASE_URL` environment variables to the `miles-and-smiles` Deployment in `kubernetes/main-app.yaml`.
+`OPENAI_BASE_URL` is read by every model configuration through `application.properties`, while `OPENAI_MODEL_NAME` overrides the default chat model only. The advanced model used for cars estimated above $30,000 keeps the `gpt-5.4` name from `application.properties`. To change that as well, add the `QUARKUS_LANGCHAIN4J_OPENAI_ADVANCEDMODEL_CHAT_MODEL_MODEL_NAME` environment variable to the `miles-and-smiles` Deployment in `kubernetes/main-app.yaml`.
 
 ### A2A Agent Configuration
 
@@ -262,7 +262,7 @@ kubectl describe httproute miles-and-smiles -n miles-and-smiles
 
 The application uses Quarkus profiles:
 
-- **Dev mode** (`%dev`): Uses localhost PostgreSQL, port 8888 for A2A agent
+- **Dev mode** (`%dev`): Uses Dev Services for PostgreSQL (container started automatically), port 8888 for A2A agent
 - **Production** (`%prod`): Uses Kubernetes services, environment variables from secrets/configmaps
 
 ## Next Steps

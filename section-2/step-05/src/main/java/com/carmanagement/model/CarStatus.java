@@ -8,6 +8,7 @@ public enum CarStatus {
     RENTED("rented"),
     AT_CLEANING("at cleaning"),
     PENDING_DISPOSITION("pending disposition"),
+    PROCESSING("processing"),
     AVAILABLE("available to rent");
     
     private final String value;

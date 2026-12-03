@@ -179,7 +179,7 @@ public class RoqSiteTest {
         // converter as source text. Without it the page shows &quot; and &lt;.
         when().get("/section-2/step-06/").then().statusCode(200)
                 .body(containsString("@Path(&quot;/car-management&quot;)"))
-                .body(containsString("Uni&lt;Response&gt;"))
+                .body(containsString("Uni&lt;String&gt;"))
                 .body(not(containsString("&amp;quot;")))
                 .body(not(containsString("&amp;lt;")));
     }
@@ -197,8 +197,8 @@ public class RoqSiteTest {
     @Test
     public void codeFencesCarryTheLinesToHighlight() {
         when().get("/section-2/step-06/").then().statusCode(200)
-                .body(containsString("data-hl-lines=\"4 12-14 16-17 20 42 47 49-50 52 69-82\""))
-                .body(containsString("data-hl-lines=\"12 36 39 61\""))
+                .body(containsString("data-hl-lines=\"4 12-14 16-17 19 33-36 54-67\""))
+                .body(containsString("data-hl-lines=\"12 30 62\""))
                 .body(not(containsString("hl_lines=**")));
     }
 

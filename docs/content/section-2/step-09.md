@@ -120,6 +120,8 @@ From inside each module directory, build the image locally with:
 ./mvnw quarkus:image-build
 ```
 
+Both modules use the Podman container-image extension, so these commands expect Podman to be installed and its machine running. To use Docker instead, replace `quarkus-container-image-podman` with `quarkus-container-image-docker` in the module's `pom.xml`.
+
 Or build and push to your registry in one step:
 
 ```bash
@@ -160,12 +162,12 @@ data:
   POSTGRES_HOST: "postgresql"
   POSTGRES_PORT: "5432"
   OPENAI_BASE_URL: "https://api.openai.com/v1"
-  OPENAI_MODEL_NAME: "gpt-4.1"
+  OPENAI_MODEL_NAME: "gpt-5.4-mini"
 ```
 
 If you're using a different model, a local LLM proxy, or a compatible API endpoint (such as Azure OpenAI or a self-hosted inference server), this is the place to set it — no image rebuild required.
 
-Both values apply to the default chat model only. For cars estimated above $30,000, `DispositionProposalAgent` switches to the advanced model introduced in [Step 07](../step-07/), which keeps the `gpt-5.1` name from `application.properties` and the default OpenAI endpoint. To change those as well, add the `QUARKUS_LANGCHAIN4J_OPENAI_ADVANCEDMODEL_CHAT_MODEL_MODEL_NAME` and `QUARKUS_LANGCHAIN4J_OPENAI_ADVANCEDMODEL_BASE_URL` environment variables to the `miles-and-smiles` Deployment in `kubernetes/main-app.yaml`.
+`OPENAI_BASE_URL` is read by every model configuration through `application.properties`, while `OPENAI_MODEL_NAME` overrides the default chat model only. For cars estimated above $30,000, `DispositionProposalAgent` switches to the advanced model introduced in [Step 07](../step-07/), which keeps the `gpt-5.4` name from `application.properties`. To change that one as well, add the `QUARKUS_LANGCHAIN4J_OPENAI_ADVANCEDMODEL_CHAT_MODEL_MODEL_NAME` environment variable to the `miles-and-smiles` Deployment in `kubernetes/main-app.yaml`.
 
 A **Secret** named `miles-and-smiles` holds the sensitive values injected at runtime: your `OPENAI_API_KEY`, the PostgreSQL username and password, and the database name. The secret is created with `kubectl create secret --dry-run=client -o yaml | kubectl apply -f -`, which makes re-running the deployment idempotent — it won't fail if the secret already exists.
 
@@ -272,12 +274,12 @@ The property that the supplier reads has one value for each profile in the `appl
 
 **application.properties**
 ```properties
-{snippet:insert("section-2/step-09/multi-agent-system/src/main/resources/application.properties:45", "48")}
+{snippet:insert("section-2/step-09/multi-agent-system/src/main/resources/application.properties:33", "34")}
 ```
 
 In dev mode the main application looks for the pricing agent on `localhost:8888`, where the A2A agent of this step listens, and in the cluster it uses the Kubernetes service name.
 
-PostgreSQL connectivity follows the same pattern: dev mode connects to `localhost`, while in production the `POSTGRES_HOST` environment variable is injected from the ConfigMap and resolves to the `postgresql` Kubernetes service.
+PostgreSQL does not need this switch. As in every previous step of this section, dev mode relies on Quarkus Dev Services, which starts a PostgreSQL container automatically because no database URL is configured. In the cluster, the `POSTGRES_HOST` environment variable injected from the ConfigMap resolves to the `postgresql` Kubernetes service.
 
 ---
 

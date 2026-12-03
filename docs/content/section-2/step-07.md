@@ -43,8 +43,8 @@ In an agent interface the supplier is a `static` method, whereas in an agent cla
 ```mermaid
 graph LR
     Call["Agent method called<br/>with carValue"] --> Supplier["@ChatModelSupplier<br/>inspects carValue"]
-    Supplier -->|"≤ $30k"| Base["gpt-4.1<br/>(default model)"]
-    Supplier -->|"> $30k"| Advanced["gpt-5.1<br/>(advanced model)"]
+    Supplier -->|"≤ $30k"| Base["gpt-5.4-mini<br/>(default model)"]
+    Supplier -->|"> $30k"| Advanced["gpt-5.4<br/>(advanced model)"]
     Base --> LLM["LLM processes<br/>disposition proposal"]
     Advanced --> LLM
 ```
@@ -69,10 +69,10 @@ The first change is in `application.properties`. In previous steps, the applicat
 
 **application.properties**
 ```properties
-{snippet:insert("section-2/step-07/src/main/resources/application.properties:27", "41")}
+{snippet:insert("section-2/step-07/src/main/resources/application.properties:20", "30")}
 ```
 
-The default (unnamed) model uses `gpt-4.1` — a cost-effective model that handles routine disposition decisions well. The named `advancedModel` uses `gpt-5.1`, which provides stronger reasoning for complex cases. The naming convention follows the Quarkus LangChain4j pattern: `quarkus.langchain4j.openai.<modelName>.*` defines a model you can later inject with `@ModelName("<modelName>")`.
+The default (unnamed) model uses `gpt-5.4-mini` — a cost-effective model that handles routine disposition decisions well. The named `advancedModel` uses `gpt-5.4`, which provides stronger reasoning for complex cases. The naming convention follows the Quarkus LangChain4j pattern: `quarkus.langchain4j.openai.<modelName>.*` defines a model you can later inject with `@ModelName("<modelName>")`.
 
 All other agents in the application (FeedbackAnalysisAgent, PricingAgent, FleetSupervisorAgent, etc.) continue to use the default model automatically — no changes needed anywhere else.
 
@@ -93,12 +93,12 @@ To choose between the two models, the agent first needs a reference to both of t
 
 The agent is now declared as a `class` and `createDispositionProposal` is `public native`, while its prompts and its `@Agent` annotation are unchanged. The other highlighted lines select the model:
 
-- The two `ChatModel` fields are ordinary injections. The field without a qualifier receives the default model (`gpt-4.1`), and `@ModelName("advancedModel")` selects the named configuration (`gpt-5.1`) for the second one. Injecting a model does not make the agent use it, since the model of this agent is the one that its supplier returns.
+- The two `ChatModel` fields are ordinary injections. The field without a qualifier receives the default model (`gpt-5.4-mini`), and `@ModelName("advancedModel")` selects the named configuration (`gpt-5.4`) for the second one. Injecting a model does not make the agent use it, since the model of this agent is the one that its supplier returns.
 - `chatModel()` is the `@ChatModelSupplier` method. It is invoked at each invocation of `createDispositionProposal` and, as an instance method, it can return either of the two injected fields.
 - The `carValue` parameter of the supplier is resolved from the AgenticScope, so it receives the estimate that the `PricingAgent` wrote there under its `carValue` output key earlier in the workflow.
 - `parseValue()` extracts the digits from the estimate, which arrives formatted as something like `"$42,500"`, and the supplier compares the result against `HIGH_VALUE_THRESHOLD`. A value above $30,000 selects the advanced model and writes a line to the log, while everything else stays on the default.
 
-A $10,000 car therefore goes to `gpt-4.1` and a $45,000 car to `gpt-5.1`, with the same system message, user message template and output key in both cases.
+A $10,000 car therefore goes to `gpt-5.4-mini` and a $45,000 car to `gpt-5.4`, with the same system message, user message template and output key in both cases.
 
 ---
 
@@ -138,7 +138,7 @@ The car was involved in a severe collision, with heavy front-end damage, rear bu
 
 Click **Return**.
 
-This feedback is intentionally severe so the disposition analysis is activated. The Honda Civic should still be below the $30,000 advanced-model threshold, so the `DispositionProposalAgent` will use the default `gpt-4.1` model. Check the application logs. You should see the disposition proposal generated without the advanced model being invoked.
+This feedback is intentionally severe so the disposition analysis is activated. The Honda Civic should still be below the $30,000 advanced-model threshold, so the `DispositionProposalAgent` will use the default `gpt-5.4-mini` model. Check the application logs. You should see the disposition proposal generated without the advanced model being invoked.
 
 ### Test with a High-Value Vehicle
 
@@ -150,7 +150,7 @@ The car was involved in a severe multi-car rear-end collision, with heavy damage
 
 Click **Return**.
 
-This time, when the PricingAgent returns a high estimated value (above $30,000), the `DispositionProposalAgent` will automatically switch to the `gpt-5.1` model. The more capable model provides stronger reasoning for the disposition decision on this valuable vehicle. In this case the agent also logs its choice, in a line whose message ends with the value estimated by the PricingAgent:
+This time, when the PricingAgent returns a high estimated value (above $30,000), the `DispositionProposalAgent` will automatically switch to the `gpt-5.4` model. The more capable model provides stronger reasoning for the disposition decision on this valuable vehicle. In this case the agent also logs its choice, in a line whose message ends with the value estimated by the PricingAgent:
 
 ```text
 Selecting advanced model for high-value car estimated <carValue>
@@ -164,7 +164,7 @@ Enable request logging to see which model is being used:
 quarkus.langchain4j.log-requests=true
 ```
 
-In the logs, look for the model name in the request payload. You'll see `gpt-4.1` for low-value vehicles and `gpt-5.1` for high-value ones.
+In the logs, look for the model name in the request payload. You'll see `gpt-5.4-mini` for low-value vehicles and `gpt-5.4` for high-value ones.
 
 ---
 
@@ -185,10 +185,10 @@ sequenceDiagram
     rect rgb(212, 237, 218)
     Note over Proposal: Model Selection
     Proposal->>Proposal: @ChatModelSupplier chatModel("$45,000")
-    Note over Proposal: returns the injected<br/>advancedModel (gpt-5.1)
+    Note over Proposal: returns the injected<br/>advancedModel (gpt-5.4)
     end
 
-    Proposal->>LLM: Generate proposal using gpt-5.1
+    Proposal->>LLM: Generate proposal using gpt-5.4
     LLM-->>Proposal: Detailed disposition proposal
     Proposal-->>Supervisor: dispositionProposal
 ```
