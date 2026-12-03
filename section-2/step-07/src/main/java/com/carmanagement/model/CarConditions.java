@@ -5,7 +5,7 @@ package com.carmanagement.model;
  *
  * @param generalCondition    A description of the car's general condition
  * @param carAssignment       Indicates the action required (DISPOSITION, MAINTENANCE, CLEANING, or NONE)
- * @param dispositionStatus   Status of disposition decision (DISPOSITION_APPROVED, DISPOSITION_REJECTED, or DISPOSITION_NOT_REQUIRED)
+ * @param dispositionStatus   Status of disposition decision (DISPOSITION_APPROVED or DISPOSITION_NOT_REQUIRED)
  * @param dispositionReason   Reason for disposition decision
  */
 public record CarConditions(

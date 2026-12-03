@@ -157,7 +157,7 @@ fetch(`/car-management/return/$\{carId}`, \{
 Update `src/main/java/com/carmanagement/resource/CarManagementResource.java` to accept the image as a `FileUpload` and convert it to `ImageContent`:
 
 **CarManagementResource.java**
-```java hl_lines="4 12-14 16-17 20 42 47 49-50 52 69-82"
+```java hl_lines="4 12-14 16-17 19 33-36 54-67"
 {snippet:insert("section-2/step-06/src/main/java/com/carmanagement/resource/CarManagementResource.java")}
 ```
 
@@ -165,20 +165,21 @@ Update `src/main/java/com/carmanagement/resource/CarManagementResource.java` to 
 
 #### `@Consumes(MediaType.MULTIPART_FORM_DATA)`
 
-The consolidated return endpoint now consumes multipart form data instead of query parameters, and routes feedback based on the car's current status:
+The consolidated return endpoint consumes multipart form data instead of query parameters, and forwards the feedback to the workflow together with the optional image:
 
 ```java
 @POST
 @Path("/return/\{carNumber}")
 @Consumes(MediaType.MULTIPART_FORM_DATA)
 @Blocking
-public Uni<Response> processReturn(Integer carNumber,
+public Response processReturn(Integer carNumber,
         @RestForm String feedback, @RestForm FileUpload carImage) \{
 ```
 
 - **`@RestForm`**: Extracts form fields from the multipart request
 - **`FileUpload`**: RESTEasy Reactive's type for handling uploaded files
-- The endpoint looks up the car's status and routes the feedback to the appropriate parameter
+- The endpoint answers `202 Accepted` and the return runs in the background, as in [Step 05](../step-05/)
+- **`@Blocking`**: The endpoint reads the uploaded file from disk before starting the workflow, so it runs on a worker thread rather than the event loop
 
 #### The `toImageContent` Helper
 
@@ -212,7 +213,7 @@ private ImageContent toImageContent(FileUpload fileUpload) \{
 Add `ImageContent` as a parameter and forward it to the workflow:
 
 **CarManagementService.java**
-```java hl_lines="12 36 39 61"
+```java hl_lines="12 30 62"
 {snippet:insert("section-2/step-06/src/main/java/com/carmanagement/service/CarManagementService.java")}
 ```
 

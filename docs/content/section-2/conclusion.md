@@ -153,7 +153,7 @@ You implemented **dynamic model selection** so the system automatically uses a m
 **What you built:**
 
 - `DispositionProposalAgent` as a bean class that injects a base and an advanced model and chooses between them based on the vehicle's estimated value
-- Named model configuration: Two models (`gpt-4.1` and `gpt-5.1`) configured side-by-side in `application.properties`
+- Named model configuration: Two models (`gpt-5.4-mini` and `gpt-5.4`) configured side-by-side in `application.properties`
 - `@ChatModelSupplier` on `DispositionProposalAgent`: Dynamic per-invocation model selection using runtime data
 
 **Key concepts:**

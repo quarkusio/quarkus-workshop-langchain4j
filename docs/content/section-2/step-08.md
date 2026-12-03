@@ -647,19 +647,17 @@ The `ErrorContext` carries the name of the agent that failed, the `AgenticScope`
 - `retry()` invokes the failed agent again, typically after the handler has corrected something in the scope.
 - `result(value)` uses the given value as the result of the failed agent and lets the system carry on.
 
-Invoking the pricing agent again would fail in the same way while the remote service is down, so for `estimateValue` the handler logs a warning and returns a result saying that the value is unknown. The failure of any other agent is still propagated, since a missing price is the only case we know how to continue from.
+Invoking the pricing agent again would fail in the same way while the remote service is down, so for `estimateValue` the handler logs a warning and returns a result saying that the value is unknown. The handler also recovers from one more expected condition: when the workflow finishes without ever asking a human, the `approvalDecision` that `CarConditionFeedbackAgent` reads is missing from the scope, so the handler writes an empty value and retries the agent, which then falls back to the supervisor decision. The failure of any other agent is still propagated.
 
 An error handler declared on the root agent of the system receives the failures of every agent nested below it. This is why the method sits on `CarProcessingWorkflow` and not on `FleetSupervisorAgent`, even though the supervisor is the one that actually invokes the pricing agent.
 
 ### Send Cars Without a Price to Human Approval
 
-The fallback keeps the workflow running, but the supervisor still has to decide what to do with a car whose value it does not know. Its instructions compare the estimated value with the approval threshold to choose between the two disposition paths from [Step 05](../step-05/), and an unknown value is neither above nor below that threshold. Disposing of a car without knowing what it is worth is a decision a person should confirm, so the supervisor is told to treat such a car as high-value, which sends it through `DispositionProposalAgent` and `HumanApprovalAgent`.
-
-<mark>Open `multi-agent-system/src/main/java/com/carmanagement/agentic/agents/FleetSupervisorAgent.java` and add the highlighted line under the first step of `dispositionMessage`:</mark>
+The fallback keeps the workflow running, but the supervisor still has to decide what to do with a car whose value it does not know. Its instructions compare the estimated value with the approval threshold to choose between the two disposition paths from [Step 05](../step-05/), and an unknown value is neither above nor below that threshold. Disposing of a car without knowing what it is worth is a decision a person should confirm, so the first step of the supervisor's `dispositionMessage` tells the model to treat an unavailable price as a high value, which sends the car through `DispositionProposalAgent` and `HumanApprovalAgent`.
 
 **FleetSupervisorAgent.java**
 ```java hl_lines="7"
-{snippet:insert("section-2/step-08/multi-agent-system/src/main/java/com/carmanagement/agentic/agents/FleetSupervisorAgent.java:57", "74")}
+{snippet:insert("section-2/step-08/multi-agent-system/src/main/java/com/carmanagement/agentic/agents/FleetSupervisorAgent.java:52", "74")}
 ```
 
 Like the rest of the supervisor's prompt, this line is an instruction to the model and not a condition evaluated in Java, so the exercise below checks in the log and in the UI that the supervisor followed it.

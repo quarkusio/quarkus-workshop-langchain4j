@@ -6,6 +6,10 @@ import com.carmanagement.agentic.agents.FleetSupervisorAgent;
 import com.carmanagement.model.CarConditions;
 import com.carmanagement.model.CarInfo;
 import com.carmanagement.model.FeedbackTask;
+import dev.langchain4j.agentic.agent.ErrorContext;
+import dev.langchain4j.agentic.agent.ErrorRecoveryResult;
+import dev.langchain4j.agentic.agent.MissingArgumentException;
+import dev.langchain4j.agentic.declarative.ErrorHandler;
 import dev.langchain4j.agentic.declarative.Output;
 import dev.langchain4j.agentic.declarative.SequenceAgent;
 import dev.langchain4j.agentic.observability.MonitoredAgent;
@@ -14,19 +18,8 @@ import io.quarkus.logging.Log;
 
 import java.util.List;
 
-/**
- * Workflow for processing car returns using a supervisor agent for complete orchestration.
- * The supervisor coordinates both feedback analysis and action agents.
- */
 public interface CarProcessingWorkflow extends MonitoredAgent {
 
-    /**
-     * Processes a car return by first analyzing feedback, then using supervisor to coordinate actions.
-     * CarImageAnalysisAgent analyzes the car image first.
-     * FeedbackAnalysisWorkflow analyzes feedback in parallel and returns FeedbackAnalysisResults via its @Output method.
-     * FleetSupervisorAgent uses these results to coordinate action agents.
-     * CarConditionFeedbackAgent determines the final car assignment and condition.
-     */
     // --8<-- [start:sequence-agent]
     @SequenceAgent(outputKey = "carProcessingAgentResult",
             subAgents = { CarImageAnalysisAgent.class, FeedbackAnalysisWorkflow.class, FleetSupervisorAgent.class, CarConditionFeedbackAgent.class })
@@ -40,18 +33,20 @@ public interface CarProcessingWorkflow extends MonitoredAgent {
 
     @Output
     static CarConditions output(CarConditions carConditions) {
-        // CarConditionFeedbackAgent now handles all the logic for determining
-        // the final car assignment, disposition status, and condition description.
-        // We simply pass through its result.
-  
-        Log.debug("DEBUG CarConditions output method:");
-        Log.debug("  generalCondition: " + carConditions.generalCondition());
-        Log.debug("  carAssignment: " + carConditions.carAssignment());
-        Log.debug("  dispositionStatus: " + carConditions.dispositionStatus());
-        Log.debug("  dispositionReason: " + carConditions.dispositionReason());
-        
         return carConditions;
     }
+
+    // --8<-- [start:error-handler]
+    @ErrorHandler
+    static ErrorRecoveryResult errorHandler(ErrorContext errorContext) {
+        if (errorContext.agentName().equals("analyzeForCondition")
+                && errorContext.exception() instanceof MissingArgumentException mEx
+                && mEx.argumentName().equals("approvalDecision")) {
+            Log.warn("No human approval decision, continuing with an empty one");
+            errorContext.agenticScope().writeState("approvalDecision", "");
+            return ErrorRecoveryResult.retry();
+        }
+        return ErrorRecoveryResult.throwException();
+    }
+    // --8<-- [end:error-handler]
 }
-
-
