@@ -5,14 +5,11 @@ import com.carmanagement.agentic.agents.FleetSupervisorAgent;
 import com.carmanagement.model.CarConditions;
 import com.carmanagement.model.CarInfo;
 import com.carmanagement.model.FeedbackTask;
-import dev.langchain4j.agentic.agent.ErrorContext;
-import dev.langchain4j.agentic.agent.ErrorRecoveryResult;
-import dev.langchain4j.agentic.agent.MissingArgumentException;
-import dev.langchain4j.agentic.declarative.ErrorHandler;
+import dev.langchain4j.agentic.declarative.BeforeCall;
 import dev.langchain4j.agentic.declarative.Output;
 import dev.langchain4j.agentic.declarative.SequenceAgent;
 import dev.langchain4j.agentic.observability.MonitoredAgent;
-import io.quarkus.logging.Log;
+import dev.langchain4j.agentic.scope.AgenticScope;
 
 import java.util.List;
 
@@ -33,17 +30,10 @@ public interface CarProcessingWorkflow extends MonitoredAgent {
         return carConditions;
     }
 
-    // --8<-- [start:error-handler]
-    @ErrorHandler
-    static ErrorRecoveryResult errorHandler(ErrorContext errorContext) {
-        if (errorContext.agentName().equals("analyzeForCondition")
-                && errorContext.exception() instanceof MissingArgumentException mEx
-                && mEx.argumentName().equals("approvalDecision")) {
-            Log.warn("No human approval decision, continuing with an empty one");
-            errorContext.agenticScope().writeState("approvalDecision", "");
-            return ErrorRecoveryResult.retry();
-        }
-        return ErrorRecoveryResult.throwException();
+    // --8<-- [start:before-call]
+    @BeforeCall
+    static void seedApprovalDecision(AgenticScope agenticScope) {
+        agenticScope.writeStateIfAbsent("approvalDecision", "");
     }
-    // --8<-- [end:error-handler]
+    // --8<-- [end:before-call]
 }

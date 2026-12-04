@@ -8,11 +8,12 @@ import com.carmanagement.model.CarInfo;
 import com.carmanagement.model.FeedbackTask;
 import dev.langchain4j.agentic.agent.ErrorContext;
 import dev.langchain4j.agentic.agent.ErrorRecoveryResult;
-import dev.langchain4j.agentic.agent.MissingArgumentException;
+import dev.langchain4j.agentic.declarative.BeforeCall;
 import dev.langchain4j.agentic.declarative.ErrorHandler;
 import dev.langchain4j.agentic.declarative.Output;
 import dev.langchain4j.agentic.declarative.SequenceAgent;
 import dev.langchain4j.agentic.observability.MonitoredAgent;
+import dev.langchain4j.agentic.scope.AgenticScope;
 import dev.langchain4j.data.message.ImageContent;
 import io.quarkus.logging.Log;
 
@@ -43,14 +44,14 @@ public interface CarProcessingWorkflow extends MonitoredAgent {
             Log.warn("Pricing agent unavailable, continuing with a fallback value");
             return ErrorRecoveryResult.result("Estimated Value: unknown (pricing service unavailable)");
         }
-        if (errorContext.agentName().equals("analyzeForCondition")
-                && errorContext.exception() instanceof MissingArgumentException mEx
-                && mEx.argumentName().equals("approvalDecision")) {
-            Log.warn("No human approval decision, continuing with an empty one");
-            errorContext.agenticScope().writeState("approvalDecision", "");
-            return ErrorRecoveryResult.retry();
-        }
         return ErrorRecoveryResult.throwException();
     }
     // --8<-- [end:error-handler]
+
+    // --8<-- [start:before-call]
+    @BeforeCall
+    static void seedApprovalDecision(AgenticScope agenticScope) {
+        agenticScope.writeStateIfAbsent("approvalDecision", "");
+    }
+    // --8<-- [end:before-call]
 }
