@@ -27,6 +27,8 @@ The application is configured from the `src/main/resources/application.propertie
 ```
 
 The `quarkus.langchain4j.openai.api-key` property is the OpenAI API key. In our case we are configuring it to read from the `OPENAI_API_KEY` environment variable.
+The `base-url` and `model-name` properties work the same way with the `OPENAI_BASE_URL` and `OPENAI_MODEL` environment variables, and fall back to the OpenAI API and `gpt-4.1` when those are not set.
+This is how you can point the workshop at another OpenAI-compatible provider, as described in the [requirements](../../requirements/#using-another-model-provider).
 
 The rest of the configuration indicates which model is used (`gpt-4.1`) and whether to log the requests and responses to the model in the terminal.
 The `mode` property selects the OpenAI API that the application calls.

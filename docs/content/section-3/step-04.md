@@ -74,7 +74,7 @@ Next, we need to add a few configuration items to the application.properties fil
 
 **application.properties (Flow and messaging)**
 ```properties
-{snippet:insert("section-3/step-04/src/main/resources/application.properties:18", "41")}
+{snippet:insert("section-3/step-04/src/main/resources/application.properties:20", "43")}
 ```
 
 The application sends requests and decisions through `flow-in-producer` to the `flow-in` topic, where Flow reads them. Plans and final outcomes travel back through `flow-out` to the application's `flow-out-consumer`, which records them for the browser.

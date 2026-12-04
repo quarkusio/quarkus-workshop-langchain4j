@@ -209,7 +209,7 @@ The decision model is configured in `application.properties`, next to the chat m
 
 **application.properties**
 ```properties
-{snippet:insert("section-2/step-03/src/main/resources/application.properties:33", "34")}
+{snippet:insert("section-2/step-03/src/main/resources/application.properties:34", "35")}
 ```
 
 With the OpenAI provider, a decision agent uses OpenAI's Decisions API with the same API key as the chat model, and it needs no extra dependency. This step sets the model to `gpt-6-luna`, which is also the default.
@@ -622,7 +622,7 @@ The agent sends its question to a decision model, which is configured with its o
 
 **application.properties**
 ```properties
-{snippet:insert("section-2/step-03/src/main/resources/application.properties:33", "34")}
+{snippet:insert("section-2/step-03/src/main/resources/application.properties:34", "35")}
 ```
 
 ### Create the Conditional Car Assignment Workflow

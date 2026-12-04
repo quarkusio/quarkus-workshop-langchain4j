@@ -415,7 +415,7 @@ following annotations:
 
 That's all. To test the implemented fault tolerance, we'll need to 'break' our application.
 You can either turn off your Wi-Fi, set the `@Timeout` value to something very low (e.g. 10), or
-you could set the inference server url to something that won't resolve, e.g. add the following property to your `src/main/resources/application.properties` file:
+you could set the inference server url to something that won't resolve, e.g. change the `quarkus.langchain4j.openai.base-url` property in your `src/main/resources/application.properties` file to:
 
 ```properties
 quarkus.langchain4j.openai.base-url=https://api.example.com/v1/

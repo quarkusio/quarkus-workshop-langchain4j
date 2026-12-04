@@ -115,7 +115,7 @@ The trip planner needs a named MCP client so its new agents know which server to
 
 **trip-planner/src/main/resources/application.properties (MCP client)**
 ```properties
-{snippet:insert("section-3/step-06/trip-planner/src/main/resources/application.properties:14", "17")}
+{snippet:insert("section-3/step-06/trip-planner/src/main/resources/application.properties:16", "19")}
 ```
 
 The client name `tripIntelligence` will select this connection in both MCP agent interfaces.
