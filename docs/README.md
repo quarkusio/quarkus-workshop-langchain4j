@@ -13,13 +13,7 @@ The look is the [quarkus.io theme](https://github.com/quarkusio/quarkusio.github
 
 ## Run the site locally
 
-From the repository root:
-
-```bash
-./mvnw -f docs quarkus:dev
-```
-
-Or from this directory:
+From this directory:
 
 ```bash
 ../mvnw quarkus:dev
@@ -29,12 +23,18 @@ The site is available at [http://localhost:8080](http://localhost:8080). Dev mod
 
 ## Build and test
 
+From this directory:
+
 ```bash
-./mvnw -f docs clean package
-./mvnw -f docs test
+../mvnw clean package
+../mvnw test
 ```
 
 The generated site ends up in `docs/target/roq`. CI builds it with the `quarkiverse/quarkus-roq` GitHub action and deploys it to GitHub Pages from `main`. The workflow is `.github/workflows/build.yml`.
+
+> [!WARNING]
+> **Run the tests from inside `docs`, not with `-f docs` from the repository root.**
+> The forked test JVM locates the Maven workspace from its working directory. Started from the root, it resolves the root aggregator pom, which does not include the docs module, and the Quarkus test bootstrap fails with `Failed to determine the Maven artifact associated with the application`. CI runs `mvn test` with `working-directory: docs`, which is why it is unaffected.
 
 `RoqSiteTest` boots the generator and checks the result: pages render without Qute errors, snippets expand, links and image paths are relative, the sitemap and search index exist, callout boxes keep their content, `<mark>` highlights render, the Quarkus theme header is in place, and pages get the workshop layout. Add an assertion there when you change something that the site generation could silently break.
 

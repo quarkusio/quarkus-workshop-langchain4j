@@ -26,50 +26,61 @@ public interface HumanApprovalAgent {
             @CdiBean ApprovalService approvalService
     ) {
 
-        Log.infof("🛑 HITL Tool: Creating approval proposal for car %d - %s %s %s",
+        Log.infof("HITL Tool: Creating approval proposal for car %d - %s %s %s",
                 carNumber, carYear, carMake, carModel);
-        Log.info("⏸️  WORKFLOW PAUSED - Waiting for human approval decision via UI");
+        Log.info("WORKFLOW PAUSED - Waiting for human approval decision via UI");
 
         try {
-            // Create proposal and get CompletableFuture that completes when human decides
             CompletableFuture<ApprovalProposal> approvalFuture =
                     approvalService.createProposalAndWaitForDecision(
                             carNumber, carMake, carModel, carYear, carValue,
                             dispositionProposal, dispositionReason, carCondition, feedback
                     );
 
-            // BLOCK HERE until human makes decision (with 5 minute timeout)
             ApprovalProposal result = approvalFuture.get(5, TimeUnit.MINUTES);
 
-            Log.infof("▶️  WORKFLOW RESUMED - Human decision received: %s", result.decision);
+            Log.infof("WORKFLOW RESUMED - Human decision received: %s", result.decision);
 
-            // Format response for the agent
+            String finalDecision;
+            if ("KEEP_CAR".equals(result.decision)) {
+                finalDecision = "KEEP_CAR";
+            } else if ("DISPOSE_CAR".equals(result.decision)) {
+                finalDecision = "DISPOSE_CAR";
+            } else {
+                Log.warnf("Unexpected decision '%s' for car %d, keeping the car", result.decision, carNumber);
+                finalDecision = "KEEP_CAR";
+            }
+
             return String.format("""
-                Human Decision: %s
+                Human final decision: %s
                 Reason: %s
                 Approved By: %s
                 Decision Time: %s
                 """,
-                    result.decision,
+                    finalDecision,
                     result.approvalReason != null ? result.approvalReason : "No reason provided",
                     result.approvedBy != null ? result.approvedBy : "Unknown",
                     result.decidedAt != null ? result.decidedAt.toString() : "Unknown"
             );
 
         } catch (TimeoutException e) {
-            Log.error("⏱️  TIMEOUT: No human decision received within 5 minutes, defaulting to REJECTED");
-            return """
-                Human Decision: REJECTED
-                Reason: Timeout - No human decision received within 5 minutes. Defaulting to rejection for safety.
-                Approved By: System (Timeout)
-                """;
+            Log.error("TIMEOUT: No human decision received within 5 minutes, defaulting to KEEP_CAR");
+            expire(approvalService, carNumber,
+                    "Timeout - no decision within 5 minutes, keeping the car in maintenance");
+            return "Human final decision: KEEP_CAR\nReason: Timeout - no decision within 5 minutes, keeping the car in maintenance.\n";
         } catch (Exception e) {
-            Log.errorf(e, "❌ ERROR: Failed to get human approval for car %d", carNumber);
-            return String.format("""
-                Human Decision: REJECTED
-                Reason: Error occurred while waiting for human approval: %s
-                Approved By: System (Error)
-                """, e.getMessage());
+            Log.errorf(e, "ERROR: Failed to get human approval for car %d", carNumber);
+            expire(approvalService, carNumber, "Error waiting for approval: " + e.getMessage());
+            return String.format(
+                "Human final decision: KEEP_CAR\nReason: Error waiting for approval: %s\n", e.getMessage());
+        }
+    }
+
+    private static void expire(ApprovalService approvalService, Integer carNumber, String reason) {
+        try {
+            approvalService.expirePendingProposal(carNumber, reason);
+        } catch (RuntimeException e) {
+            Log.errorf(e, "Failed to expire the approval proposal of car %d", carNumber);
         }
     }
 }

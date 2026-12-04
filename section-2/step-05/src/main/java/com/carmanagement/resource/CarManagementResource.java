@@ -11,41 +11,26 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.resteasy.reactive.RestQuery;
 
 import io.quarkus.logging.Log;
-import io.smallrye.common.annotation.Blocking;
-import io.smallrye.mutiny.Uni;
 
 import com.carmanagement.service.CarManagementService;
 
-/**
- * REST resource for car management operations.
- * Uses blocking processing for AI agent workflows.
- */
 @Path("/car-management")
 public class CarManagementResource {
 
     @Inject
     CarManagementService carManagementService;
 
-    /**
-     * Process a car return.
-     *
-     * @param carNumber The car number
-     * @param feedback Optional feedback
-     * @return Uni that completes with the result
-     */
     @POST
     @Path("/return/{carNumber}")
-    @Blocking
-    public Uni<Response> processReturn(Integer carNumber, @RestQuery String feedback) {
+    public Response processReturn(Integer carNumber, @RestQuery String feedback) {
 
-        return carManagementService.processCarReturn(carNumber, feedback != null ? feedback : "")
-            .onItem().transform(result -> Response.ok(result).build())
-            .onFailure().recoverWithItem(e -> {
-                Log.error(e.getMessage(), e);
-                return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                        .entity("Error processing car return: " + e.getMessage())
-                        .build();
-            });
+        carManagementService.processCarReturn(carNumber, feedback != null ? feedback : "")
+            .subscribe().with(
+                result -> Log.infof("Car %d return completed: %s", carNumber, result),
+                error  -> Log.errorf(error, "Car %d return failed", carNumber)
+            );
+
+        return Response.accepted().build();
     }
 
     @GET
@@ -55,5 +40,3 @@ public class CarManagementResource {
         return Response.ok(carManagementService.report()).build();
     }
 }
-
-

@@ -19,44 +19,29 @@ import org.jboss.resteasy.reactive.multipart.FileUpload;
 import dev.langchain4j.data.message.ImageContent;
 import io.quarkus.logging.Log;
 import io.smallrye.common.annotation.Blocking;
-import io.smallrye.mutiny.Uni;
 
 import com.carmanagement.service.CarManagementService;
 
-/**
- * REST resource for car management operations.
- * Uses blocking processing for AI agent workflows.
- */
 @Path("/car-management")
 public class CarManagementResource {
-    
+
     @Inject
     CarManagementService carManagementService;
-    
-    /**
-     * Process a car return from any status (rental, cleaning, or maintenance).
-     * This is a blocking operation due to AI agent processing.
-     *
-     * @param carNumber The car number
-     * @param feedback Optional feedback about the return
-     * @param carImage Optional image of the car being returned (multipart form data)
-     * @return Uni that completes with the result
-     */
+
     @POST
     @Path("/return/{carNumber}")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Blocking
-    public Uni<Response> processReturn(Integer carNumber, @RestForm String feedback, @RestForm FileUpload carImage) {
+    public Response processReturn(Integer carNumber, @RestForm String feedback, @RestForm FileUpload carImage) {
         ImageContent imageContent = toImageContent(carImage);
 
-        return carManagementService.processCarReturn(carNumber, feedback != null ? feedback : "", imageContent)
-            .onItem().transform(result -> Response.ok(result).build())
-            .onFailure().recoverWithItem(e -> {
-                Log.error(e.getMessage(), e);
-                return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                        .entity("Error processing car return: " + e.getMessage())
-                        .build();
-            });
+        carManagementService.processCarReturn(carNumber, feedback != null ? feedback : "", imageContent)
+            .subscribe().with(
+                result -> Log.infof("Car %d return completed: %s", carNumber, result),
+                error  -> Log.errorf(error, "Car %d return failed", carNumber)
+            );
+
+        return Response.accepted().build();
     }
 
     @GET
@@ -81,5 +66,3 @@ public class CarManagementResource {
         }
     }
 }
-
-

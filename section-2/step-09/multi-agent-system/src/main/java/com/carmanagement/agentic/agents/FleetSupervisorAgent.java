@@ -8,11 +8,6 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.util.Locale;
 
-/**
- * Supervisor agent that orchestrates the entire car processing workflow.
- * Coordinates feedback analysis agents and action agents based on car condition.
- * Implements human-in-the-loop pattern for high-value vehicle dispositions.
- */
 public class FleetSupervisorAgent {
 
     @ConfigProperty(name = "car-management.approval.threshold")
@@ -57,20 +52,34 @@ public class FleetSupervisorAgent {
         String dispositionMessage = """
            DISPOSITION_REQUIRED
            
-           Follow these steps:
+           Follow these steps EXACTLY in order — do not skip any step:
            
-           1. Get value from PricingAgent (keep $ format)
-              - IF the value is unknown because the pricing service is unavailable: treat the car as HIGH-VALUE
-           2. IF value > %s (HIGH-VALUE):
-              - Invoke DispositionProposalAgent → HumanApprovalAgent (workflow pauses)
-              - APPROVED: Use AI recommendation → KEEP→"KEEP_CAR", DISPOSE→"DISPOSE_CAR"
-              - REJECTED: Opposite of AI → KEEP→"DISPOSE_CAR", DISPOSE→"KEEP_CAR"
-           3. IF value ≤ %s (LOW-VALUE):
-              - Invoke DispositionAgent directly
-              - KEEP→"KEEP_CAR", SCRAP/SELL/DONATE→"DISPOSE_CAR"
-           4. IF "KEEP_CAR": Invoke MaintenanceAgent/CleaningAgent as needed
+           STEP 1: Call PricingAgent once to get the market value. Keep the exact $ format it returns.
+                   If unavailable, assume HIGH-VALUE.
            
-           CRITICAL: End with KEEP_CAR or DISPOSE_CAR
+           STEP 2A (HIGH-VALUE path — value > %s):
+              2a. Call DispositionProposalAgent once. Its output is ONLY A PROPOSAL — it is NOT the final decision.
+                  You have no authority to decide. You MUST wait for the human.
+              2b. MANDATORY: Call HumanApprovalAgent once. This ALWAYS follows step 2a for HIGH-VALUE cars.
+                  Do NOT skip this step regardless of what DispositionProposalAgent returned.
+                  The workflow will pause until a human responds.
+              2c. Read the HumanApprovalAgent result. It will say either:
+                  "Human final decision: KEEP_CAR" or "Human final decision: DISPOSE_CAR".
+                  Do NOT use DispositionProposalAgent output to decide — only the human decision counts.
+           
+           STEP 2B (LOW-VALUE path — value <= %s):
+              2a. Call DispositionAgent once.
+              2b. KEEP in its output means final = KEEP_CAR. SCRAP/SELL/DONATE means final = DISPOSE_CAR.
+           
+           STEP 3:
+              IF final = KEEP_CAR:
+                 - Call MaintenanceAgent if maintenance is needed.
+                 - Call CleaningAgent if cleaning is needed.
+                 - Then call done.
+              IF final = DISPOSE_CAR:
+                 - Call done IMMEDIATELY. Do NOT call MaintenanceAgent or CleaningAgent.
+           
+           CRITICAL: Each agent must be called AT MOST ONCE. After calling done, stop.
            """.formatted(threshold, threshold);
 
         return """

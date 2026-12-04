@@ -1,30 +1,22 @@
-// Car Management UI JavaScript
 
-// Global variables for sorting and filtering
 let currentSortColumn = 'id';
 let currentSortDirection = 'asc';
-let carsData = []; // Store the cars data globally for sorting
+let carsData = [];
 let currentFilterText = '';
 let currentFilterField = 'all';
-let lastUpdatedCarId = null; // Track the last updated car for highlighting
-let processingCarIds = new Set(); // Track cars currently being processed
+let lastUpdatedCarId = null;
+let processingCarIds = new Map();
 
-// Wait for the DOM to be fully loaded
 document.addEventListener('DOMContentLoaded', function() {
-    // Load all cars and populate the tables
     loadAllCars();
     
-    // Add event listeners for form submissions
     setupEventListeners();
 
-    // Set up sorting functionality
     setupSorting();
     
-    // Start polling for approvals (always active now with modal)
     startApprovalPolling();
 });
 
-// Function to load all cars from the API
 function loadAllCars() {
     fetch('/cars')
         .then(response => {
@@ -34,13 +26,17 @@ function loadAllCars() {
             return response.json();
         })
         .then(cars => {
-            // Store cars data globally for sorting
             carsData = cars;
-            
-            // Sort the data if a sort is active
+
+            processingCarIds.forEach((submittedAt, carId) => {
+                const car = cars.find(c => c.id === carId);
+                if ((!car || car.status !== 'PROCESSING') && Date.now() - submittedAt > 5000) {
+                    processingCarIds.delete(carId);
+                }
+            });
+
             sortCars();
-            
-            // Process the cars data
+
             populateFleetStatusTable(carsData);
         })
         .catch(error => {
@@ -49,7 +45,6 @@ function loadAllCars() {
         });
 }
 
-// Function to set up sorting functionality
 function setupSorting() {
     const sortableHeaders = document.querySelectorAll('.sortable');
     
@@ -57,45 +52,36 @@ function setupSorting() {
         header.addEventListener('click', function() {
             const column = this.getAttribute('data-sort');
             
-            // If clicking the same column, toggle direction
             if (column === currentSortColumn) {
                 currentSortDirection = currentSortDirection === 'asc' ? 'desc' : 'asc';
             } else {
-                // New column, default to ascending
                 currentSortColumn = column;
                 currentSortDirection = 'asc';
             }
             
-            // Update header classes for visual indication
             updateSortHeaders();
             
-            // Sort and redisplay data
             sortCars();
             populateFleetStatusTable(carsData);
         });
     });
 }
 
-// Function to update sort header classes
 function updateSortHeaders() {
-    // Remove all sort classes
     document.querySelectorAll('.sortable').forEach(header => {
         header.classList.remove('sort-asc', 'sort-desc');
     });
     
-    // Add class to current sort column
     const currentHeader = document.querySelector(`.sortable[data-sort="${currentSortColumn}"]`);
     if (currentHeader) {
         currentHeader.classList.add(currentSortDirection === 'asc' ? 'sort-asc' : 'sort-desc');
     }
 }
 
-// Function to sort cars based on current sort settings
 function sortCars() {
     carsData.sort((a, b) => {
         let valueA, valueB;
         
-        // Handle special case for status which needs to be displayed text
         if (currentSortColumn === 'status') {
             valueA = getStatusDisplay(a.status);
             valueB = getStatusDisplay(b.status);
@@ -104,13 +90,11 @@ function sortCars() {
             valueB = b[currentSortColumn];
         }
         
-        // Handle numeric values
         if (currentSortColumn === 'id' || currentSortColumn === 'year') {
             valueA = Number(valueA) || 0;
             valueB = Number(valueB) || 0;
         }
         
-        // Compare values based on direction
         if (valueA < valueB) {
             return currentSortDirection === 'asc' ? -1 : 1;
         }
@@ -121,30 +105,24 @@ function sortCars() {
     });
 }
 
-// Function to filter cars based on current filter settings
 function filterCars() {
     if (!currentFilterText) {
         return carsData; // Return all cars if no filter text
     }
     
     return carsData.filter(car => {
-        // Convert filter text to lowercase for case-insensitive comparison
         const filterText = currentFilterText.toLowerCase();
         
-        // If filtering on a specific field
         if (currentFilterField !== 'all') {
             let fieldValue = car[currentFilterField];
             
-            // Handle special case for status which needs to be displayed text
             if (currentFilterField === 'status') {
                 fieldValue = getStatusDisplay(fieldValue);
             }
             
-            // Convert to string and check if it contains the filter text
             return String(fieldValue).toLowerCase().includes(filterText);
         }
         
-        // If filtering across all fields
         return (
             String(car.id).toLowerCase().includes(filterText) ||
             car.make.toLowerCase().includes(filterText) ||
@@ -156,12 +134,10 @@ function filterCars() {
     });
 }
 
-// Function to populate the Fleet Status table
 function populateFleetStatusTable(cars) {
     const tableBody = document.getElementById('fleet-status-table-body');
     tableBody.innerHTML = ''; // Clear existing rows
     
-    // Apply filter if there's filter text
     const filteredCars = currentFilterText ? filterCars() : cars;
     
     if (filteredCars.length === 0) {
@@ -172,16 +148,13 @@ function populateFleetStatusTable(cars) {
     filteredCars.forEach(car => {
         const row = document.createElement('tr');
         
-        // Highlight the row if it was just updated
         if (car.id === lastUpdatedCarId) {
             row.classList.add('highlight-row');
-            // Clear the highlight after animation completes
             setTimeout(() => {
                 lastUpdatedCarId = null;
             }, 3000);
         }
         
-        // Get status pill class based on car status
         const statusPillClass = getStatusPillClass(car.status);
         
         let actionCell = '';
@@ -212,7 +185,6 @@ function populateFleetStatusTable(cars) {
     });
 }
 
-// Function to process feedback and return a car from any status
 function processFeedback(event, carId, status) {
     event.preventDefault();
 
@@ -221,7 +193,7 @@ function processFeedback(event, carId, status) {
     const feedback = document.getElementById(`feedback-${carId}`).value;
     const button = event.target.querySelector('button');
 
-    processingCarIds.add(carId);
+    processingCarIds.set(carId, Date.now());
     button.disabled = true;
     button.classList.add('loading');
     button.textContent = 'Processing...';
@@ -235,13 +207,7 @@ function processFeedback(event, carId, status) {
     fetch(`/car-management/return/${carId}?feedback=${encodeURIComponent(feedback)}`, { method: 'POST' })
     .then(response => {
         if (!response.ok) throw new Error('Network response was not ok');
-        return response.text();
-    })
-    .then(data => {
-        processingCarIds.delete(carId);
-        lastUpdatedCarId = carId;
-        showNotification(`Car successfully returned from ${statusLabels[status]}`);
-        loadAllCars();
+        showNotification(`Car ${carId} return submitted — processing in background…`);
     })
     .catch(error => {
         console.error(`Error returning car from ${statusLabels[status]}:`, error);
@@ -251,7 +217,6 @@ function processFeedback(event, carId, status) {
     });
 }
 
-// Helper function to get CSS class based on car status
 function getStatusClass(status) {
     switch(status) {
         case 'RENTED':
@@ -264,12 +229,13 @@ function getStatusClass(status) {
             return 'status-available';
         case 'PENDING_DISPOSITION':
             return 'status-disposition';
+        case 'PROCESSING':
+            return 'status-maintenance';
         default:
             return '';
     }
 }
 
-// Helper function to get status pill class based on car status
 function getStatusPillClass(status) {
     switch(status) {
         case 'RENTED':
@@ -282,12 +248,13 @@ function getStatusPillClass(status) {
             return 'status-pill-available';
         case 'PENDING_DISPOSITION':
             return 'status-pill-disposition';
+        case 'PROCESSING':
+            return 'status-pill-processing';
         default:
             return '';
     }
 }
 
-// Helper function to get display text for car status
 function getStatusDisplay(status) {
     switch(status) {
         case 'RENTED':
@@ -300,20 +267,19 @@ function getStatusDisplay(status) {
             return 'Available to Rent';
         case 'PENDING_DISPOSITION':
             return 'Pending Disposition';
+        case 'PROCESSING':
+            return 'Processing…';
         default:
             return status;
     }
 }
 
-// Function to set up event listeners
 function setupEventListeners() {
-    // Add refresh button event listener
     const refreshButton = document.getElementById('refresh-button');
     if (refreshButton) {
         refreshButton.addEventListener('click', loadAllCars);
     }
     
-    // Add filter input event listener
     const filterInput = document.getElementById('fleet-filter');
     if (filterInput) {
         filterInput.addEventListener('input', function() {
@@ -322,7 +288,6 @@ function setupEventListeners() {
         });
     }
     
-    // Add filter field select event listener
     const filterField = document.getElementById('filter-field');
     if (filterField) {
         filterField.addEventListener('change', function() {
@@ -331,35 +296,29 @@ function setupEventListeners() {
         });
     }
     
-    // Add clear filter button event listener
     const clearFilterButton = document.getElementById('clear-filter');
     if (clearFilterButton) {
         clearFilterButton.addEventListener('click', function() {
             const filterInput = document.getElementById('fleet-filter');
             const filterField = document.getElementById('filter-field');
             
-            // Reset filter values
             currentFilterText = '';
             currentFilterField = 'all';
             
-            // Reset UI elements
             if (filterInput) filterInput.value = '';
             if (filterField) filterField.value = 'all';
             
-            // Refresh table
             populateFleetStatusTable(carsData);
         });
     }
 }
 
-// Function to display error messages
 function displayError(message) {
     const errorDiv = document.getElementById('error-message');
     if (errorDiv) {
         errorDiv.textContent = message;
         errorDiv.style.display = 'block';
         
-        // Hide after 5 seconds
         setTimeout(() => {
             errorDiv.style.display = 'none';
         }, 5000);
@@ -368,14 +327,12 @@ function displayError(message) {
     }
 }
 
-// Function to show notification messages
 function showNotification(message) {
     const notificationDiv = document.getElementById('notification');
     if (notificationDiv) {
         notificationDiv.textContent = message;
         notificationDiv.style.display = 'block';
         
-        // Hide after 3 seconds
         setTimeout(() => {
             notificationDiv.style.display = 'none';
         }, 3000);
@@ -384,16 +341,11 @@ function showNotification(message) {
 
 
 
-// Poll for pending approvals every 2 seconds
 let approvalPollingInterval = null;
 let lastApprovalCount = 0;
 let isModalOpen = false;
 
-// ============================================================================
-// HUMAN-IN-THE-LOOP APPROVAL FUNCTIONS
-// ============================================================================
 
-// Load and display pending approvals in modal
 async function loadPendingApprovals() {
     try {
         const response = await fetch('/api/approvals/pending');
@@ -402,7 +354,6 @@ async function loadPendingApprovals() {
         const floatBtn = document.getElementById('approval-notification-btn');
         const countBadge = floatBtn.querySelector('.approval-count-badge');
         
-        // Show browser notification if new approvals arrived
         if (proposals.length > lastApprovalCount && lastApprovalCount >= 0) {
             if (proposals.length > 0) {
                 showBrowserNotification('🚨 Approval Required',
@@ -411,21 +362,16 @@ async function loadPendingApprovals() {
         }
         lastApprovalCount = proposals.length;
         
-        // Update floating button
         if (proposals.length > 0) {
             floatBtn.style.display = 'flex';
             countBadge.textContent = proposals.length;
         } else {
             floatBtn.style.display = 'none';
-            // Close modal if no more approvals
             if (isModalOpen) {
                 closeApprovalModal();
             }
         }
         
-        // Always keep modal content in sync with pending approvals.
-        // Cards being decided are removed individually via animation in handleProposalDecision,
-        // so we only add cards that aren't already rendered to avoid disrupting ones in-flight.
         if (isModalOpen) {
             const modalBody = document.getElementById('approval-modal-body');
             if (!proposals || proposals.length === 0) {
@@ -447,23 +393,19 @@ async function loadPendingApprovals() {
     }
 }
 
-// Open approval modal
 function openApprovalModal() {
     isModalOpen = true;
     const modal = document.getElementById('approval-modal');
     modal.style.display = 'flex';
     
-    // Load content when opening
     loadModalContent();
 }
 
-// Close approval modal
 function closeApprovalModal() {
     isModalOpen = false;
     document.getElementById('approval-modal').style.display = 'none';
 }
 
-// Load modal content (called when opening modal)
 async function loadModalContent() {
     try {
         const response = await fetch('/api/approvals/pending');
@@ -484,7 +426,6 @@ async function loadModalContent() {
     }
 }
 
-// Show browser notification (requires permission)
 function showBrowserNotification(title, body) {
     if (!("Notification" in window)) {
         return;
@@ -501,7 +442,6 @@ function showBrowserNotification(title, body) {
     }
 }
 
-// Create an approval card UI element for a proposal
 function createApprovalCard(proposal) {
     const card = document.createElement('div');
     card.className = 'approval-card';
@@ -544,7 +484,6 @@ function createApprovalCard(proposal) {
     return card;
 }
 
-// Get approval buttons - simplified to always show Keep vs Dispose
 function getApprovalButtons(proposal) {
     return `
         <button class="btn-approve" onclick="handleProposalDecision(${proposal.id}, 'KEEP_CAR')">
@@ -556,7 +495,6 @@ function getApprovalButtons(proposal) {
     `;
 }
 
-// Handle approval/rejection decision for a proposal
 async function handleProposalDecision(proposalId, decision) {
     try {
         const reasonInput = document.getElementById(`reason-${proposalId}`);
@@ -578,17 +516,13 @@ async function handleProposalDecision(proposalId, decision) {
             const actionText = decision === 'KEEP_CAR' ? 'KEEP & REPAIR' : 'DISPOSE';
             showNotification(`✅ Decision: ${actionText} - Workflow will complete shortly`, 'success');
             
-            // Remove the approval card with animation
             const card = document.getElementById(`approval-${proposalId}`);
             if (card) {
                 card.style.opacity = '0';
                 card.style.transform = 'scale(0.95)';
                 setTimeout(() => {
                     card.remove();
-                    // Reload approvals to update the display
                     loadPendingApprovals();
-                    // Don't reload cars immediately - let the next automatic refresh handle it
-                    // This prevents the UI from flickering between states
                 }, 300);
             }
         } else {
@@ -601,24 +535,24 @@ async function handleProposalDecision(proposalId, decision) {
     }
 }
 
-// Start polling for pending approvals
 function startApprovalPolling() {
-    // Request notification permission on first load
     if ("Notification" in window && Notification.permission === "default") {
         Notification.requestPermission();
     }
     
-    // Load immediately
     loadPendingApprovals();
     
-    // Then poll every 2 seconds
     if (approvalPollingInterval) {
         clearInterval(approvalPollingInterval);
     }
-    approvalPollingInterval = setInterval(loadPendingApprovals, 2000);
+    approvalPollingInterval = setInterval(() => {
+        loadPendingApprovals();
+        if (processingCarIds.size > 0) {
+            loadAllCars();
+        }
+    }, 2000);
 }
 
-// Stop polling for pending approvals
 function stopApprovalPolling() {
     if (approvalPollingInterval) {
         clearInterval(approvalPollingInterval);

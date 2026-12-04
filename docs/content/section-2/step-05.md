@@ -72,14 +72,14 @@ sequenceDiagram
 
     System->>Human: Request approval
     Note over Human: Human reviews<br/>proposal details
-    Human-->>System: APPROVED/REJECTED
+    Human-->>System: KEEP_CAR/DISPOSE_CAR
 
-    alt Approved
-        System->>Execution: Execute proposal
+    alt DISPOSE_CAR
+        System->>Execution: Execute disposition
         Execution-->>System: Action completed
-    else Rejected
-        System->>System: Fallback action
-        Note over System: Route to alternative<br/>processing path
+    else KEEP_CAR
+        System->>System: Maintenance or cleaning
+        Note over System: Car stays in the fleet
     end
 ```
 
@@ -109,9 +109,9 @@ graph TB
 
     VCheck -->|"Yes - HIGH VALUE"| Proposal["DispositionProposalAgent<br/>Create Proposal"]
     Proposal --> Approval["HumanApprovalAgent<br/>@HumanInTheLoop"]
-    Approval --> ApprovalCheck\{"Approved?"}
-    ApprovalCheck -->|Yes| Execute["Execute Disposition"]
-    ApprovalCheck -->|No| Fallback["Route to Maintenance/Cleaning"]
+    Approval --> Decision\{"Human decision"}
+    Decision -->|DISPOSE_CAR| Execute["Execute Disposition"]
+    Decision -->|KEEP_CAR| Fallback["Route to Maintenance/Cleaning"]
 
     VCheck -->|"No - LOW VALUE"| Direct["DispositionAgent<br/>Direct Decision"]
     Direct --> Execute
@@ -175,9 +175,9 @@ In `src/main/java/com/carmanagement/agentic/agents`, create `HumanApprovalAgent.
 - The **`@HumanInTheLoop`** annotation from LangChain4j marks this agent method as requiring human interaction before completing
 - It calls `ApprovalService.createProposalAndWaitForDecision()` which returns a `CompletableFuture`
 - The Workflow execution **pauses** by calling `.get(5, TimeUnit.MINUTES)` on the future
-- A human sees the pending approval in the UI and clicks Approve/Reject
+- A human sees the pending approval in the UI and chooses **Keep** or **Dispose**
 - The future then completes and the workflow resumes with the human's decision
-- It returns a message containing APPROVED/REJECTED and the reasoning
+- It returns a message containing the final `KEEP_CAR` or `DISPOSE_CAR` decision and the reasoning
 - The result is stored in the **AgenticScope** with key `approvalDecision`
 
 The method needs the `ApprovalService`, which is a CDI bean. An agent interface cannot have injected fields, but its `static` methods can declare parameters that are resolved from CDI when they are annotated with `@CdiBean`, and this is what the last parameter of `reviewDispositionProposal()` does. Such a parameter is not an argument of the agent. It is not read from the AgenticScope and it is not described to the supervisor, which still sees an agent that takes the details of the car and of the proposal.
@@ -220,8 +220,8 @@ This REST resource allows the UI to fetch pending approvals and submit decisions
 Create `src/main/java/com/carmanagement/resource/ApprovalResource.java` to create the following REST API endpoints:
 
 - `GET /api/approvals/pending` - Returns all pending approval proposals
-- `POST /api/approvals/\{id}/approve` - Approve a proposal
-- `POST /api/approvals/\{id}/reject` - Reject a proposal
+- `GET /api/approvals/\{id}` - Returns a single proposal
+- `POST /api/approvals/\{id}/decide` - Submit the final `KEEP_CAR` or `DISPOSE_CAR` decision, the endpoint the UI uses
 
 In `src/main/java/com/carmanagement/resource`, create `ApprovalResource.java`:
 
@@ -238,7 +238,7 @@ In `src/main/java/com/carmanagement/resource`, create `ApprovalResource.java`:
 > 3. Inside the agent method, `ApprovalService.createProposalAndWaitForDecision()` persists the proposal to the database and returns a `CompletableFuture`
 > 4. The agent method **blocks** on `future.get(5, TimeUnit.MINUTES)` — the workflow pauses here
 > 5. The UI polls `GET /api/approvals/pending` and displays the proposal to the human reviewer
-> 6. The human clicks **Approve** or **Reject**, which calls the corresponding REST endpoint
+> 6. The human chooses **Keep** or **Dispose**, which calls `/decide` with `KEEP_CAR` or `DISPOSE_CAR`
 > 7. `ApprovalService.processDecision()` completes the `CompletableFuture` with the decision
 > 8. The agent method **unblocks**, formats the decision, and returns it
 > 9. The workflow **resumes** with the human's decision
@@ -272,6 +272,32 @@ The supervisor is itself a sub-agent of `CarProcessingWorkflow`, which remains a
 > **The interface form remains available**
 > Declaring an agent as an interface is the form shared with plain LangChain4j, and all the other agents of this workshop keep using it. The [Agents as CDI Beans](https://docs.quarkiverse.io/quarkus-langchain4j/dev/agentic.html#_agents_as_cdi_beans) section of the Quarkus LangChain4j guide covers the class form in more detail.
 
+### Update the CarConditionFeedbackAgent
+
+The final agent of the workflow has to take the human decision into account. When a high-value car goes through approval, `HumanApprovalAgent` writes the decision under its `approvalDecision` output key, and the condition agent reads it as one more parameter.
+
+<mark>Open `src/main/java/com/carmanagement/agentic/agents/CarConditionFeedbackAgent.java` and update the highlighted lines:</mark>
+
+**CarConditionFeedbackAgent.java**
+```java hl_lines="23-39 45 61"
+{snippet:insert("section-2/step-05/src/main/java/com/carmanagement/agentic/agents/CarConditionFeedbackAgent.java")}
+```
+
+The human decision is authoritative. A `KEEP_CAR` decision sends the car to maintenance or cleaning even when the proposal suggested scrapping it, and a `DISPOSE_CAR` decision disposes of it regardless of what the proposal recommended. When the return needed no approval at all there is no human decision in the scope, and the prompt falls back to the supervisor decision, which ends in an explicit `KEEP_CAR` or `DISPOSE_CAR` of its own.
+
+### Seed the Optional Input
+
+That empty case still needs a value in the scope. When no approval was needed, `approvalDecision` is never written, and `analyzeForCondition` cannot resolve its argument. An absence is a normal part of this workflow rather than a failure, so the workflow seeds the state before it runs instead of recovering from an exception afterwards.
+
+<mark>Open `src/main/java/com/carmanagement/agentic/workflow/CarProcessingWorkflow.java` and add the highlighted method:</mark>
+
+**CarProcessingWorkflow.java**
+```java
+{snippet:insert("section-2/step-05/src/main/java/com/carmanagement/agentic/workflow/CarProcessingWorkflow.java", "before-call")}
+```
+
+`@BeforeCall` marks a `static` method that receives the `AgenticScope` and runs before the workflow executes. `writeStateIfAbsent` writes the value only when the key is missing or blank, so a human decision always wins when the approval path did run, and the condition agent receives an empty string when it did not. The parameter stays a plain `String` and needs no special handling.
+
 ### Update the CarConditions Model
 
 We also need to add the approval tracking fields to the data model.
@@ -290,12 +316,39 @@ And finally, add a new configuration value for the approval threshold so we can 
 Update `src/main/resources/application.properties`:
 
 ```properties
-# Human-in-the-Loop configuration
-# Threshold for requiring human approval on high-value dispositions
 car-management.approval.threshold=15000
 ```
 
 `FleetSupervisorAgent` injects this value into its `approvalThreshold` field and writes it into the routing rules of its request. Changing the amount that triggers a human review is therefore a matter of editing this one line.
+
+## Run Returns in the Background
+
+A car return now involves several model calls and can pause for a human decision, so it takes anywhere from a few seconds to minutes. The REST endpoint cannot wait for the workflow to finish, because the browser, and later the OpenShift router, would time out first.
+
+<mark>Open `src/main/java/com/carmanagement/resource/CarManagementResource.java` and update the return endpoint:</mark>
+
+**CarManagementResource.java**
+```java
+{snippet:insert("section-2/step-05/src/main/java/com/carmanagement/resource/CarManagementResource.java")}
+```
+
+The endpoint subscribes to the returned `Uni` only to log the outcome and answers `202 Accepted` immediately. The work itself has to be tracked in the database rather than in memory, because a workflow that pauses for a human decision outlives the request that started it.
+
+<mark>Open `src/main/java/com/carmanagement/model/CarStatus.java` and add the highlighted value:</mark>
+
+**CarStatus.java**
+```java hl_lines="11"
+{snippet:insert("section-2/step-05/src/main/java/com/carmanagement/model/CarStatus.java")}
+```
+
+<mark>Then open `src/main/java/com/carmanagement/service/CarManagementService.java` and update the highlighted lines:</mark>
+
+**CarManagementService.java**
+```java
+{snippet:insert("section-2/step-05/src/main/java/com/carmanagement/service/CarManagementService.java")}
+```
+
+Before the workflow starts, the service marks the car as `PROCESSING` in its own transaction. An in-memory set rejects a second submission while the first is still running, and the persisted status catches a duplicate that arrives after the first run has moved on. The persisted check reads and then writes, so it narrows the race rather than closing it; the in-memory check is what stops two concurrent runs in the same process. When the workflow fails, the `catch` block restores the status the car had before, so a failed return leaves the car as it was. A process that dies mid-workflow leaves the car in `PROCESSING`, which the workshop's drop-and-create schema clears on the next restart. The UI polls `/cars` while a return is in flight and shows **Processing…** until the status changes.
 
 ---
 
@@ -338,6 +391,8 @@ mvnw quarkus:dev
 
 ### Test HITL Scenarios
 
+A car return now runs in the background: the endpoint answers immediately, the car shows as **Processing…** in the grid, and the UI refreshes it until the workflow finishes. A full run with several agents takes on the order of a minute, and a high-value car stays in **Processing…** while it waits for your decision in the approval panel.
+
 Try these scenarios to see how the approval workflow handles different vehicle values:
 
 #### Scenario 1: High-Value Vehicle Requiring Approval
@@ -366,11 +421,11 @@ flowchart TD
 
     PropResult --> Human["HumanApprovalAgent<br/>@HumanInTheLoop pauses workflow"]
     Human --> Decision\{Decision}
-    Decision -->|APPROVED| Execute["Execute SCRAP"]
-    Decision -->|REJECTED| Fallback["Route to Maintenance"]
+    Decision -->|DISPOSE_CAR| Execute["Execute SCRAP"]
+    Decision -->|KEEP_CAR| Fallback["Route to Maintenance"]
 
-    Execute --> Result(["Status: PENDING_DISPOSITION<br/>Approval: APPROVED"])
-    Fallback --> Result2(["Status: IN_MAINTENANCE<br/>Approval: REJECTED"])
+    Execute --> Result(["Status: PENDING_DISPOSITION<br/>Decision: DISPOSE_CAR"])
+    Fallback --> Result2(["Status: IN_MAINTENANCE<br/>Decision: KEEP_CAR"])
 
     style FW fill:#FAE5D3,stroke:#333,stroke-width:2,color:#333
     style FSA fill:#D5F5E3,stroke:#333,stroke-width:2,color:#333
@@ -388,11 +443,11 @@ flowchart TD
 - PricingAgent estimates a value above the approval threshold
 - DispositionProposalAgent creates SCRAP proposal
 - HumanApprovalAgent pauses the workflow (via `@HumanInTheLoop`) and waits for human input
-- Human reviews the proposal in the UI and clicks Approve or Reject
+- Human reviews the proposal in the UI and chooses Keep or Dispose
 - Workflow resumes with the decision
-- Status: `PENDING_DISPOSITION` if approved, `IN_MAINTENANCE` if rejected
+- Status: `PENDING_DISPOSITION` for a `DISPOSE_CAR` decision, `IN_MAINTENANCE` for `KEEP_CAR`
 
-#### Scenario 2: High-Value Vehicle - Approval Rejected
+#### Scenario 2: High-Value Vehicle - Keeping the Car
 
 Enter the following text in the **Mercedes Benz** feedback field:
 
@@ -417,10 +472,10 @@ flowchart TD
     Proposal --> PropResult["Proposed: SCRAP or SELL<br/>Severe damage"]
 
     PropResult --> Human["HumanApprovalAgent<br/>@HumanInTheLoop pauses workflow"]
-    Human --> Decision["Decision: REJECTED<br/>Repair instead"]
+    Human --> Decision["Decision: KEEP_CAR<br/>Repair instead"]
 
     Decision --> Fallback["Route to Maintenance<br/>Repair instead"]
-    Fallback --> Result(["Status: IN_MAINTENANCE<br/>Approval: REJECTED"])
+    Fallback --> Result(["Status: IN_MAINTENANCE<br/>Decision: KEEP_CAR"])
 
     style FW fill:#FAE5D3,stroke:#333,stroke-width:2,color:#333
     style FSA fill:#D5F5E3,stroke:#333,stroke-width:2,color:#333
@@ -435,10 +490,10 @@ flowchart TD
 
 - PricingAgent estimates a high value above the approval threshold
 - DispositionProposalAgent creates a disposition proposal
-- HumanApprovalAgent pauses workflow, human REJECTS the disposition proposal
+- HumanApprovalAgent pauses workflow, the human decides to keep the car
 - Fallback: Routes to MaintenanceAgent instead
 - Status: `IN_MAINTENANCE`
-- Disposition status: `DISPOSITION_REJECTED` with reasoning
+- Disposition status: `DISPOSITION_NOT_REQUIRED`, because the car was never disposed of
 
 #### Scenario 3: Low-Value Vehicle - No Approval Needed
 
@@ -464,7 +519,7 @@ flowchart TD
     Check -->|No| Direct["DispositionAgent<br/>Direct Decision"]
     Direct --> Decision["Decision: SCRAP<br/>Beyond economical repair"]
 
-    Decision --> Result(["Status: PENDING_DISPOSITION<br/>Approval: NOT_REQUIRED"])
+    Decision --> Result(["Status: PENDING_DISPOSITION<br/>Human decision: none"])
 
     style FW fill:#FAE5D3,stroke:#333,stroke-width:2,color:#333
     style FSA fill:#D5F5E3,stroke:#333,stroke-width:2,color:#333
@@ -480,7 +535,7 @@ flowchart TD
 - Skips approval workflow entirely (low value)
 - DispositionAgent makes direct SCRAP decision
 - Status: `PENDING_DISPOSITION`
-- Approval status: `NOT_REQUIRED`
+- No human decision is involved
 
 ### Check the Logs
 
@@ -495,7 +550,7 @@ FleetSupervisorAgent orchestrating...
   |- DispositionProposalAgent: Proposed SCRAP
   |- HumanApprovalAgent (@HumanInTheLoop): Workflow paused...
   |- Waiting for human decision via UI...
-  |- Human decision received: APPROVED
+  |- Human decision received: DISPOSE_CAR
   |- Workflow resumed
 CarConditionFeedbackAgent updating...
   |- Disposition status: DISPOSITION_APPROVED
@@ -585,7 +640,7 @@ Check the value comparison logic in FleetSupervisorAgent. Ensure the PricingAgen
 <details class="warning">
 <summary>Timeout errors when waiting for approval</summary>
 
-The `HumanApprovalAgent` has a 5-minute timeout by default. If you need more time, adjust the timeout value in the `.get(5, TimeUnit.MINUTES)` call. On timeout, the system defaults to REJECTED for safety.
+The `HumanApprovalAgent` has a 5-minute timeout by default. If you need more time, adjust the timeout value in the `.get(5, TimeUnit.MINUTES)` call. On timeout, the system defaults to `KEEP_CAR`, which sends the car to maintenance rather than disposing of it. The pending proposal is marked expired at the same time, so the approval panel stops showing a decision nobody can make.
 
 </details>
 
@@ -624,7 +679,7 @@ Agent reviewDispositionProposal started
 Agent reviewDispositionProposal completed: <first 60 characters of the output>...
 ```
 
-The console puts its usual timestamp, level and logger name in front of each message. For the approval agent the second line only appears when its method returns, after you approve or reject the proposal in the UI or after the five-minute timeout, which makes the pause of the workflow visible in the log. An agent that fails produces a warning of the form `Agent <name> failed: <exception message>`.
+The console puts its usual timestamp, level and logger name in front of each message. For the approval agent the second line only appears when its method returns, after you submit your decision in the UI or after the five-minute timeout, which makes the pause of the workflow visible in the log. An agent that fails produces a warning of the form `Agent <name> failed: <exception message>`.
 
 ---
 ## Cleanup
@@ -644,7 +699,7 @@ Before moving to the next step, let's clean up:
 
 ## What's Next?
 
-You've successfully implemented the Human-in-the-Loop pattern for safe, controlled autonomous decision-making. The system now routes high-value vehicles through human approval using LangChain4j's `@HumanInTheLoop` annotation, creates proposals for human review via the DispositionProposalAgent, and pauses workflow execution in the HumanApprovalAgent until a human decides. It tracks approval decisions for audit trails, provides fallback paths for rejected proposals, and balances automation with human oversight.
+You've successfully implemented the Human-in-the-Loop pattern for safe, controlled autonomous decision-making. The system now routes high-value vehicles through human approval using LangChain4j's `@HumanInTheLoop` annotation, creates proposals for human review via the DispositionProposalAgent, and pauses workflow execution in the HumanApprovalAgent until a human decides. It tracks decisions for audit trails, falls back to maintenance when the human keeps the car, and balances automation with human oversight.
 
 In **Step 06**, you'll learn about **multimodal image analysis** — allowing employees to upload car photos during rental returns, so the system can automatically enrich feedback with visual observations using a multimodal AI agent!
 
