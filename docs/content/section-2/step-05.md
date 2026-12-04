@@ -285,18 +285,18 @@ The final agent of the workflow has to take the human decision into account. Whe
 
 The human decision is authoritative. A `KEEP_CAR` decision sends the car to maintenance or cleaning even when the proposal suggested scrapping it, and a `DISPOSE_CAR` decision disposes of it regardless of what the proposal recommended. When the return needed no approval at all there is no human decision in the scope, and the prompt falls back to the supervisor decision, which ends in an explicit `KEEP_CAR` or `DISPOSE_CAR` of its own.
 
-### Add an Error Handler to the Workflow
+### Seed the Optional Input
 
-That empty case has a catch: when no approval was needed, `approvalDecision` is never written to the AgenticScope, so `analyzeForCondition` cannot resolve its argument and the whole return fails. This is an expected condition rather than an error, and the workflow declares an error handler to recover from it.
+That empty case still needs a value in the scope. When no approval was needed, `approvalDecision` is never written, and `analyzeForCondition` cannot resolve its argument. An absence is a normal part of this workflow rather than a failure, so the workflow seeds the state before it runs instead of recovering from an exception afterwards.
 
 <mark>Open `src/main/java/com/carmanagement/agentic/workflow/CarProcessingWorkflow.java` and add the highlighted method:</mark>
 
 **CarProcessingWorkflow.java**
 ```java
-{snippet:insert("section-2/step-05/src/main/java/com/carmanagement/agentic/workflow/CarProcessingWorkflow.java", "error-handler")}
+{snippet:insert("section-2/step-05/src/main/java/com/carmanagement/agentic/workflow/CarProcessingWorkflow.java", "before-call")}
 ```
 
-The handler is a `static` method annotated with `@ErrorHandler`. It receives an `ErrorContext` with the name of the agent that failed and the exception, and it returns an `ErrorRecoveryResult` that tells the framework how to continue. Here the handler recognises the missing `approvalDecision` of `analyzeForCondition`, writes an empty value into the scope, and returns `retry()`, which invokes the agent again, this time with an empty human decision for the prompt to fall back from. Any other failure is propagated with `throwException()`, which is also the behaviour of a system without a handler.
+`@BeforeCall` marks a `static` method that receives the `AgenticScope` and runs before the workflow executes. `writeStateIfAbsent` writes the value only when the key is missing or blank, so a human decision always wins when the approval path did run, and the condition agent receives an empty string when it did not. The parameter stays a plain `String` and needs no special handling.
 
 ### Update the CarConditions Model
 
