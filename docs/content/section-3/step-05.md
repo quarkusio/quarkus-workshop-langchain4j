@@ -62,7 +62,7 @@ The existing Quarkus Flow BOM keeps `quarkus-flow-jpa` on the same version as th
 
 **src/main/resources/application.properties (database and workflow persistence)**
 ```properties
-{snippet:insert("section-3/step-05/src/main/resources/application.properties:43", "48")}
+{snippet:insert("section-3/step-05/src/main/resources/application.properties:45", "50")}
 ```
 
 The two Hibernate settings support the exercise:

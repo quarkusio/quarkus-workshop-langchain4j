@@ -113,6 +113,7 @@ For economy budgets, the guardrail still rejects brands in `OBVIOUS_LUXURY_BRAND
 # Model used by the vehicle budget judge
 quarkus.langchain4j.judgeModel.chat-model.provider=openai
 quarkus.langchain4j.openai.judgeModel.api-key=$\{OPENAI_API_KEY}
+quarkus.langchain4j.openai.judgeModel.base-url=$\{OPENAI_BASE_URL:https://api.openai.com/v1/}
 quarkus.langchain4j.openai.judgeModel.chat-model.model-name=gpt-4o-mini
 quarkus.langchain4j.openai.judgeModel.chat-model.temperature=0
 quarkus.langchain4j.openai.judgeModel.timeout=30
@@ -171,7 +172,7 @@ The setup reuses existing objects and updates dataset items by sample name, so r
 
 **application.properties (evaluation setup)**
 ```properties
-{snippet:insert("section-3/step-07/trip-planner/src/main/resources/application.properties:21", "23")}
+{snippet:insert("section-3/step-07/trip-planner/src/main/resources/application.properties:24", "26")}
 ```
 
 > [!NOTE]

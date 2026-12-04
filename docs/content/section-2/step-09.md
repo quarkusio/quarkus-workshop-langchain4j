@@ -272,7 +272,7 @@ The property that the supplier reads has one value for each profile in the `appl
 
 **application.properties**
 ```properties
-{snippet:insert("section-2/step-09/multi-agent-system/src/main/resources/application.properties:43", "46")}
+{snippet:insert("section-2/step-09/multi-agent-system/src/main/resources/application.properties:45", "48")}
 ```
 
 In dev mode the main application looks for the pricing agent on `localhost:8888`, where the A2A agent of this step listens, and in the cluster it uses the Kubernetes service name.

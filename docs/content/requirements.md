@@ -8,7 +8,7 @@ content-toc: true
 ## Software Requirements
 
 - **JDK 21.0 or later** – [Download from Adoptium](https://adoptium.net/)
-- **OpenAI API key** – provided by the workshop organizer
+- **OpenAI API key** – provided by the workshop organizer, or another OpenAI-compatible provider (see [Using another model provider](#using-another-model-provider))
 - **Podman or Docker** – see [Podman installation](https://podman.io/getting-started/installation) or [Docker installation](https://docs.docker.com/get-docker/)
     - If you use Podman, we recommend [Podman Desktop](https://podman-desktop.io/docs/installation) for easier container management.
 - **IDE with Java support** – IntelliJ, Eclipse, VSCode (with Java extension), etc.
@@ -53,6 +53,36 @@ export OPENAI_API_KEY=<your-key>
 ```powershell
 $Env:OPENAI_API_KEY = <your-key>
 ```
+
+### Using another model provider
+
+The steps use the OpenAI extension, but they are not tied to OpenAI's own service. Many providers offer an OpenAI-compatible API, and so do local runtimes such as [Ollama](https://ollama.com/). Each step reads the endpoint from the `OPENAI_BASE_URL` environment variable and the model name from `OPENAI_MODEL`. When these variables are not set, the step calls OpenAI with the model it was written for.
+
+<mark>To use Ollama, for example, pull a model and set the variables in the terminal where you start the step:</mark>
+
+#### Linux / macOS
+
+```bash
+export OPENAI_BASE_URL=http://localhost:11434/v1/
+export OPENAI_MODEL=llama3.2:3b
+export OPENAI_API_KEY=ollama
+```
+
+#### Windows PowerShell
+
+```powershell
+$Env:OPENAI_BASE_URL = "http://localhost:11434/v1/"
+$Env:OPENAI_MODEL = "llama3.2:3b"
+$Env:OPENAI_API_KEY = "ollama"
+```
+
+Ollama ignores the API key, but the steps still read `OPENAI_API_KEY` at startup, so any value works.
+
+Some later steps configure additional named models, such as `advancedModel` in Section 2 and `enhancedModel` and `judgeModel` in Section 3. They use `OPENAI_BASE_URL` as well, but they keep the model names written in their `application.properties`. Your provider needs to serve a model under that name, or you can override it with the matching environment variable, for example `QUARKUS_LANGCHAIN4J_OPENAI_ADVANCEDMODEL_CHAT_MODEL_MODEL_NAME`. The decision agent in Section 2 Step 03 calls OpenAI's Decisions API, which other providers may not offer.
+
+The prompts, tools and structured outputs in the workshop were written for OpenAI models. Smaller local models can give noticeably different answers and may not handle tool calls reliably.
+
+If your provider has its own API instead, Quarkus LangChain4j offers dedicated extensions, for example for [Ollama](https://docs.quarkiverse.io/quarkus-langchain4j/dev/ollama-chat-model.html), [Google Gemini](https://docs.quarkiverse.io/quarkus-langchain4j/dev/gemini-chat-model.html), [Anthropic](https://docs.quarkiverse.io/quarkus-langchain4j/dev/anthropic-chat-model.html), [Mistral AI](https://docs.quarkiverse.io/quarkus-langchain4j/dev/mistral-chat-model.html) and [IBM watsonx.ai](https://docs.quarkiverse.io/quarkus-langchain4j/dev/watsonx-chat-model.html). Using one of them means replacing `quarkus-langchain4j-openai` in the step's `pom.xml` and the `quarkus.langchain4j.openai.*` properties in `application.properties`. The [models overview](https://docs.quarkiverse.io/quarkus-langchain4j/dev/models.html) lists every supported provider.
 
 ---
 

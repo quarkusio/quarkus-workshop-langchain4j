@@ -69,7 +69,7 @@ The first change is in `application.properties`. In previous steps, the applicat
 
 **application.properties**
 ```properties
-{snippet:insert("section-2/step-07/src/main/resources/application.properties:27", "39")}
+{snippet:insert("section-2/step-07/src/main/resources/application.properties:27", "41")}
 ```
 
 The default (unnamed) model uses `gpt-4.1` — a cost-effective model that handles routine disposition decisions well. The named `advancedModel` uses `gpt-5.1`, which provides stronger reasoning for complex cases. The naming convention follows the Quarkus LangChain4j pattern: `quarkus.langchain4j.openai.<modelName>.*` defines a model you can later inject with `@ModelName("<modelName>")`.
@@ -220,6 +220,7 @@ Configure a third named model, for example `premiumModel`, for vehicles above $1
 quarkus.langchain4j.premiumModel.chat-model.provider=openai
 quarkus.langchain4j.openai.premiumModel.chat-model.model-name=<your-premium-model>
 quarkus.langchain4j.openai.premiumModel.api-key=$\{OPENAI_API_KEY}
+quarkus.langchain4j.openai.premiumModel.base-url=$\{OPENAI_BASE_URL:https://api.openai.com/v1/}
 quarkus.langchain4j.openai.premiumModel.timeout=PT180S
 ```
 
