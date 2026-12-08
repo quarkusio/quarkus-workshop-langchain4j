@@ -13,13 +13,6 @@ body > div.content {
   padding: 0;
 }
 
-// The theme defines the colour variables but leaves the page background to
-// the site, so dark mode needs these.
-body {
-  background-color: var(--main-background-color);
-  color: var(--main-text-color);
-}
-
 // ---------------------------------------------------------------------------
 // Workshop branding and actions inside the quarkus.io header
 //
@@ -158,8 +151,8 @@ div.nav-wrapper {
   font-weight: 900 !important;
 }
 
-// The theme's `*` colour rule would make the icons and counts black on the
-// black header.
+// The theme's header makes every nav icon and span white with !important; the
+// icons and counts follow the dimmer colour of their links instead.
 .workshop-header-actions a i,
 .workshop-header-actions a span {
   color: inherit !important;
@@ -406,27 +399,6 @@ div.nav-wrapper {
   color: var(--main-text-color);
 }
 
-// The theme sets every element to black with a `*` rule, so the text elements
-// need their own colour to follow the light and dark modes. Code is left out:
-// its colours come from highlight.js.
-.content-prose p,
-.content-prose ul,
-.content-prose ol,
-.content-prose li,
-.content-prose dl,
-.content-prose dt,
-.content-prose dd,
-.content-prose blockquote,
-.content-prose table,
-.content-prose th,
-.content-prose td,
-.content-prose summary,
-.content-prose strong,
-.content-prose em,
-.content-prose figcaption {
-  color: var(--main-text-color);
-}
-
 .content-prose p,
 .content-prose ul,
 .content-prose ol,
@@ -528,13 +500,6 @@ div.nav-wrapper {
   padding: 0;
 }
 
-// The highlighter leaves some tokens uncoloured (parameters, for example) so
-// they inherit the block colour; the theme's `* { color: #000 }` broke that.
-// :where keeps this below the highlighter's own token classes.
-:where(.content-prose) pre code span {
-  color: inherit;
-}
-
 // The copy button is positioned from the left of the wrapper, past the code
 // block's right edge, which made every pre scrollable sideways.
 .content-prose pre .hljs-copy-container {
@@ -543,8 +508,7 @@ div.nav-wrapper {
   transform: none !important;
 }
 
-// The theme sets line-height: 1rem on every element, which packs code lines
-// together.
+// A little more room between code lines than the prose has.
 .content-prose pre,
 .content-prose pre code {
   line-height: 1.6;
@@ -678,7 +642,6 @@ $alert-icons: (
   font-size: 1em;
   font-weight: 700;
   line-height: 1.5;
-  color: inherit;
   border-radius: 0 0.2rem 0 0;
   background-color: color-mix(in srgb, var(--alert-color) 10%, transparent);
 }
@@ -695,7 +658,6 @@ $alert-icons: (
   padding: 0.32rem 0.7rem 0.32rem 1.9rem;
   font-weight: 700;
   line-height: 1.5;
-  color: inherit;
   border-radius: 0 0.2rem 0 0;
   background-color: color-mix(in srgb, var(--alert-color) 10%, transparent);
 }
@@ -782,7 +744,6 @@ html.dark :is(.content-prose, .home-content) .markdown-alert {
   padding: 0.32rem 0.7rem 0.32rem 1.9rem;
   font-weight: 700;
   line-height: 1.5;
-  color: inherit;
   cursor: pointer;
   list-style: none;
   border-radius: 0 0.2rem 0.2rem 0;
@@ -891,24 +852,14 @@ html.dark .content-prose details {
   position: relative;
 }
 
-// The theme resets every element to black, which leaves the plain brackets in
-// .hljs-tag invisible on the dark block; give that wrapper the block's colour.
-.content-prose pre .hljs-tag,
-.content-prose pre .hljs-punctuation {
-  color: #c9d1d9;
-}
-
 // hl_lines from the fence info string: app.js wraps every rendered line in
 // .code-line and marks the selected ones, which the plain text cannot do.
-// app.js wraps each highlighted line in .code-line; the theme's `*` colour
-// rule would make those wrappers black on the dark block.
 .content-prose pre code .code-line {
   display: inline-block;
   width: 100%;
   margin: 0 -0.5rem;
   padding: 0 0.5rem;
   box-sizing: border-box;
-  color: #c9d1d9;
 }
 
 .content-prose pre code .hl-line {
