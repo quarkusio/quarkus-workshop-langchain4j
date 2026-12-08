@@ -70,12 +70,6 @@ docker stop step05-restart-probe
 
 Run the phases sequentially and stop on any failure. `prepare` drops and recreates this dedicated schema, produces a plan, and checks that Flow wrote a checkpoint. `restore` must recover the same trip without planning again and confirm it through the restored approval wait. `verify` checks the confirmed record in another new JVM. This does not test Kafka retention, abrupt process crashes, database outages during restart, or changes to the workflow definition.
 
-## Verification results
-
-On September 15, 2026, `./mvnw package -Dquarkus.http.test-port=0` passed all 80 default Java tests and built the application. All 25 controlled browser tests passed. The PostgreSQL store tests also passed through the Dev MCP runner. The full Java suite used Maven after the Dev MCP connection switched to a closed test-app port. The scripted failure tests can add about a minute to shutdown while a dependency worker finishes.
-
-All three restart-probe phases passed against a dedicated PostgreSQL 18 container using Podman. Separate JVMs created workflow `01M2JYSRZ2RDXG2WGN8XFJV1BW`, restored its `waitApproval` task, confirmed it without another planning call, and recovered the confirmed record after a second restart. The probe container was stopped afterward. No live-model or real Kafka journey was run for Step 05; browser tests used intercepted responses.
-
 ## Guides
 
 - [Quarkus Flow](https://quarkiverse.github.io/quarkiverse-docs/quarkus-flow/dev/index.html)

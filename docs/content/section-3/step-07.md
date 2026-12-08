@@ -114,12 +114,12 @@ For economy budgets, the guardrail still rejects brands in `OBVIOUS_LUXURY_BRAND
 quarkus.langchain4j.judgeModel.chat-model.provider=openai
 quarkus.langchain4j.openai.judgeModel.api-key=$\{OPENAI_API_KEY}
 quarkus.langchain4j.openai.judgeModel.base-url=$\{OPENAI_BASE_URL:https://api.openai.com/v1/}
-quarkus.langchain4j.openai.judgeModel.chat-model.model-name=gpt-4o-mini
+quarkus.langchain4j.openai.judgeModel.chat-model.model-name=gpt-5.4-nano
 quarkus.langchain4j.openai.judgeModel.chat-model.temperature=0
 quarkus.langchain4j.openai.judgeModel.timeout=30
 ```
 
-The budget judge uses its own model configuration, so you can change it independently of the agents that generate the plan.
+The budget judge uses its own model configuration, so you can change it independently of the agents that generate the plan. It runs on a smaller model than the planner because its job is a narrow verdict on one recommendation, not trip planning.
 
 ## Define acceptable plans for sample requests
 
