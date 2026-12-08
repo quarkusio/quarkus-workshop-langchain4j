@@ -44,8 +44,8 @@ The generated site ends up in `docs/target/roq`. CI builds it with the `quarkive
 - `docs/public/images/`: screenshots and diagrams.
 - `docs/web/main.scss` and `docs/web/app.js`: workshop styles and scripts. `main.scss` imports the Quarkus theme first and then the workshop rules. Frontend files must stay identical in every Section 3 step; check `section-3/README.md` before editing them.
 - `docs/templates/theme-layouts/quarkus/`: the `page` and `home` layouts that put the navigation column, the prose and the table of contents on the theme's `base` layout.
-- `docs/templates/layouts/base.html`: overrides the theme's head and scripts to load its assets through the site root path, and adds the lunr search overlay.
-- `docs/src/main/resources/templates/partials/quarkus/`: the header and footer partials that replace the theme's. The header is the workshop's own row: Quarkus logo, workshop name, search, repository links and the colour toggle.
+- `docs/templates/layouts/base.html`: adds the lunr search overlay.
+- `docs/src/main/resources/templates/partials/quarkus/`: the header partials that replace the theme's. The header is the workshop's own row: Quarkus logo, workshop name, search, repository links and the colour toggle.
 - `docs/src/main/resources/templates/partials/workshop/`: the sidebar menu and its scripts.
 - `docs/data/projectfooter.yaml`: the footer content the theme renders.
 - `docs/src/main/java/docs/SnippetExtension.java`: the `{snippet:insert(...)}` Qute extension.
@@ -57,7 +57,6 @@ The theme provides the header row, footer, colours, grid and colour-mode script.
 
 - It sets `* { color: #000 }`, which overrides inheritance everywhere and makes light text on dark backgrounds invisible. Content colours are set explicitly in `main.scss`; the same applies to any new element with white or inherited text.
 - It floats every `nav` (`nav { float: right }`) and floats nav list items. A header row needs a containing context (`display: flex` on `.nav-wrapper`, `float: none` on the nav), and any `<nav>` used for the table of contents needs its list items unfloated.
-- It loads its own assets as absolute `/assets/...` URLs, from `colormode.js` to the logos. Under the GitHub Pages root path those 404, so our templates use `site.url.fromRoot(...)` for them.
 
 Code blocks use the `github-dark` style from `app.js` in both colour modes, with the block background set in `main.scss`.
 
