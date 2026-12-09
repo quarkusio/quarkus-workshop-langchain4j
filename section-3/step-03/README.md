@@ -4,7 +4,7 @@ This step extends the guardrails-aware trip planner from Step 02 with a vehicle 
 
 The `VehicleReviewLoop` is inserted between the `ResearchPhase` and `CostEstimatorAgent` in the planning sequence. The cost estimator seamlessly receives the refined vehicle because the loop's `outputKey` overwrites the original recommendation in the workflow scope.
 
-The reviser agent uses `@ChatModelSupplier` with a `DynamicModelSelector` CDI bean that chooses between the base model (`gpt-4o-mini`) and an enhanced model (`gpt-4o`) based on the current evaluation score. This adaptive selection applies a more capable model only when the recommendation is already close to the target quality.
+The reviser agent uses `@ChatModelSupplier` with a `DynamicModelSelector` CDI bean that chooses between the base model (`gpt-5.4-mini`) and an enhanced model (`gpt-5.4`) based on the current evaluation score. This adaptive selection applies a more capable model only when the recommendation is already close to the target quality.
 
 ## Architecture
 
@@ -30,7 +30,7 @@ Set `OPENAI_API_KEY`, then run `./mvnw quarkus:dev` (`.\mvnw.cmd quarkus:dev` on
 
 When another step owns port 8080, use `./mvnw quarkus:dev -Dquarkus.http.port=8082` and open http://localhost:8082 instead. Do not run `clean` while dev mode is running.
 
-The base model is `gpt-4o-mini` for most agents. The reviser switches to `gpt-4o` (named `enhancedModel`) when the evaluation score exceeds 6.0. Both models require the same `OPENAI_API_KEY`.
+The base model is `gpt-5.4-mini` for most agents. The reviser switches to `gpt-5.4` (named `enhancedModel`) when the evaluation score exceeds 6.0. Both models require the same `OPENAI_API_KEY`.
 
 ## Test
 

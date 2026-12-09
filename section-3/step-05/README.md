@@ -2,7 +2,7 @@
 
 This step adds an evaluation harness to the trip planner: deterministic invariant checks, a runtime vehicle-budget judge inside `TripAppropriatenessGuardrail`, and an LLM-as-a-judge evaluator inside Langfuse that scores each planning run against a dataset of samples. OpenTelemetry traces the run, and the score with the judge's reasoning is attached to that trace.
 
-In dev mode, `LangfuseEvaluationSetup` provisions Langfuse at startup: an OpenAI LLM connection for the judge (`judgeModel`, `gpt-4o-mini`), a numeric `plan-quality` score config, the `trip-plan-samples` dataset seeded from `src/main/resources/evaluation/samples.yaml`, the `plan-quality` evaluator with `evaluation/rubric.txt` as its prompt, and an evaluation rule for the dataset's experiment items. `TracingExecutorSetup` carries the OpenTelemetry context into parallel agent branches so one planning run produces one trace.
+In dev mode, `LangfuseEvaluationSetup` provisions Langfuse at startup: an OpenAI LLM connection for the judge (`judgeModel`, `gpt-5.4-nano`), a numeric `plan-quality` score config, the `trip-plan-samples` dataset seeded from `src/main/resources/evaluation/samples.yaml`, the `plan-quality` evaluator with `evaluation/rubric.txt` as its prompt, and an evaluation rule for the dataset's experiment items. `TracingExecutorSetup` carries the OpenTelemetry context into parallel agent branches so one planning run produces one trace.
 
 The agent pipeline, skills, voting loop, pricing tool, output guardrails, `@McpClientAgent` destination intelligence, synchronous `/trip/plan` endpoint, and browser UI are inherited from Step 04.
 

@@ -53,7 +53,7 @@ The model connection is configured in `src/main/resources/application.properties
 {snippet:insert("section-3/step-00/src/main/resources/application.properties")}
 ```
 
-The configuration reads your API key from the `OPENAI_API_KEY` environment variable and defaults to `gpt-4o`, with overrides available through `OPENAI_BASE_URL` and `OPENAI_MODEL`. Enabling `log-requests` and `log-responses` prints the JSON payloads sent to and returned by the model in your terminal, which will come in handy when inspecting prompts and tool calls in later steps.
+The configuration reads your API key from the `OPENAI_API_KEY` environment variable and defaults to `gpt-5.4-mini`, with overrides available through `OPENAI_BASE_URL` and `OPENAI_MODEL`. Enabling `log-requests` and `log-responses` prints the JSON payloads sent to and returned by the model in your terminal, which will come in handy when inspecting prompts and tool calls in later steps.
 
 ## Defining agents and structured outputs
 

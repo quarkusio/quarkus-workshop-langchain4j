@@ -61,7 +61,7 @@ the url, headers, and in the body, the model you called, the messages, temperatu
 - url: https://api.openai.com/v1/chat/completions
 - headers: [Accept: application/json], [Authorization: Be...1B], [Content-Type: application/json], [User-Agent: langchain4j-openai], [content-length: 2335]
 - body: \{
-  "model" : "gpt-4.1",
+  "model" : "gpt-5.4-mini",
   "messages" : [ \{
     "role" : "system",
     "content" : "You are a customer support agent of a car rental company 'Miles of Smiles'.\nYou are friendly, polite and concise.\nIf the question is unrelated to car rental, you should politely redirect the customer to the right department.\n\nWhen calling tools or functions, strictly use JSON objects,\ndo not wrap in quotes or use plain strings.\n\nWhen asked to provide details about a reservation,\nprovide weather details and gently try to upsell the customer based on this info.\n\nToday is 2025-01-10.\n"
@@ -162,7 +162,7 @@ the url, headers, and in the body, the model you called, the messages, temperatu
   "id": "chatcmpl-Ao51CDrgIYFN25RIK4GJAdvQjp5tY",
   "object": "chat.completion",
   "created": 1736499054,
-  "model": "gpt-4.1-2025-04-14",
+  "model": "gpt-5.4-mini-2026-08-21",
   "choices": [
     \{
       "index": 0,
