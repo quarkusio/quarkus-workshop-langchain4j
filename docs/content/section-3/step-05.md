@@ -372,7 +372,7 @@ To compare results, we need a second evaluation of the same request. <mark>Chang
 
 <mark>Go to **Datasets**, open `trip-plan-samples`, and select the **Experiments** tab. Select two runs and click **Compare**.</mark>
 
-![Two experiment runs of the trip-plan-samples dataset compared in Langfuse, with plan-quality scores of 0.85 and 0.80 for the rome-family-three-days item, the difference between them, the item's input, and its expected output](../../images/section-3-step-07-langfuse-dataset-runs.png)
+![Two step-05 experiment runs of the trip-plan-samples dataset compared in Langfuse, showing the trip request input and plan_quality scores of 0.80 and 0.75 with a -0.05 delta](../../images/section-3-step-05-langfuse-dataset-runs.png)
 
 Each quality test adds an experiment for the `rome-family-three-days` item. The comparison shows both generated plans and their scores beside the request and expected output. <mark>Open the speech-bubble icon next to each score to read the judge's reasoning.</mark> Compare the explanations with the plans to see whether the change addressed the requirement you were interested in. A single pair of runs is only a starting point because both generation and judging can vary between runs.
 
@@ -388,7 +388,7 @@ The evaluator's prompt contains the rubric from `rubric.txt`. You can edit it he
 
 <mark>Open the project dashboard to inspect model costs and timing across the recorded runs.</mark> The trace names identify the agents and tools, which helps locate the calls responsible for a slow or expensive plan.
 
-![The Langfuse project dashboard showing 8 traces, model costs, and per-agent trace names including getWeatherForecast, getPointsOfInterest, and the AI service agents](../../images/section-3-step-07-langfuse-dashboard.png)
+![The Langfuse project dashboard showing trip-plan-evaluation traces, gpt-5.4-mini and gpt-5.4 model token usage and costs, and plan-quality evaluation scores](../../images/section-3-step-05-langfuse-dashboard.png)
 
 <mark>Scroll down to the latency charts and hover over a trace name.</mark> The tooltip shows the agent class and method so you can locate the corresponding code.
 

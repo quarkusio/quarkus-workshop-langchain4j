@@ -147,7 +147,11 @@ Now let's see what happened behind the scenes. <mark>Open the Quarkus Dev UI at 
 
 <mark>Click **Topology** on the LangChain4j Agentic card.</mark> The graph renders `planTrip` as a sequence containing the parallel `research` node (`recommendVehicle` and `planItinerary`) followed by `estimateCosts`, along with the `AgenticScope` keys flowing between them.
 
+![Dev UI Topology view for Step 00 showing planTrip containing the parallel research phase with recommendVehicle and planItinerary followed by estimateCosts](../../images/section-3-step-00-devui-topology.png)
+
 <mark>Go back and click **Executions**, then expand your `planTrip` run.</mark> Because `TripPlannerSystem` extends `MonitoredAgent`, you can see `recommendVehicle` and `planItinerary` overlapping on the timeline during the parallel research phase, followed by `estimateCosts` once both finish, together with each agent's inputs, outputs, duration, and token count.
+
+![Dev UI Executions view for Step 00 showing recommendVehicle and planItinerary running in parallel under research before estimateCosts](../../images/section-3-step-00-devui-executions.png)
 
 ## What's next?
 
