@@ -1,299 +1,292 @@
 ---
-title: "Step 4 - Event-Driven Agentic Workflows with Quarkus Flow"
+title: "Step 4 - MCP Integration with Non-AI Agents"
 layout: page
 content-toc: true
 ---
-# Step 04 - Event-Driven Agentic Workflows with Quarkus Flow
+# Step 04 - MCP Integration with Non-AI Agents
 
-The trip planner can now generate recommendations and check them before returning a response, but a customer may need time to read the itinerary before agreeing to a booking. Keeping the planning request open while they decide would tie approval to a long-lived HTTP connection. (Miles of Smiles management did suggest a 30-second countdown timer to "encourage decisiveness". It was vetoed.)
+The Miles of Smiles trip planner now checks its recommendations with guardrails and refines the vehicle through an evaluator panel, but every itinerary is still based on what the language model already knows. It has no way to check whether the destination will be rainy next week or which attractions are actually open to visitors. Customers are starting to notice that a sunny outdoor itinerary sometimes lands in the middle of a week of thunderstorms. (Management's suggestion to rename these "immersive weather experiences" was not well received.)
 
-[Quarkus Flow](https://quarkiverse.github.io/quarkiverse-docs/quarkus-flow/dev/index.html) lets the workflow pause after generating a plan and release its thread while the customer decides. It uses Kafka to carry the request and decision as [CloudEvents](https://cloudevents.io/), so approval can arrive in a separate HTTP request and resume the matching workflow.
+We'll fix this with a Trip Intelligence MCP server, a companion Quarkus service that exposes weather forecasts and points of interest as MCP tools. On the trip planner side, two new `@McpClientAgent` interfaces call these tools before any language model runs and write the results into the workflow's shared state. The itinerary planner and vehicle advisor then work from real destination data.
 
-By the end of the exercise, the customer can refresh the browser, return to the same pending trip with its original request details, and approve or reject it.
+## Fetching destination data before planning
 
-## Keeping track of in-flight workflows
-
-When a customer creates a trip, the workflow runs the same planning pipeline as before, but this time it publishes the plan as a **CloudEvent onto a Kafka topic**, and then waits for the customer to make up their mind. It might be a minute or it might be after lunch. When the decision comes in, it picks up the workflow from where it left off (making sure to continue the right customer's workflow) and finalizes the trip and returns the confirmation to the customer.
+Each trip starts by fetching weather and points of interest from the Trip Intelligence MCP server. The workflow makes both calls in parallel, checks the returned data, and then passes it to the itinerary and vehicle agents.
 
 ```mermaid
 flowchart TD
-    request[Trip requested] --> planning[Generate trip plan]
-    planning -->|Plan ready| publish[Publish plan for approval]
-    planning -->|Failure| failed[Publish failure]
-    publish --> wait[Wait for matching decision]
-    wait --> decision\{Approved?}
-    decision -->|Yes| booking[Simulate booking]
-    decision -->|No| rejected[Publish rejection]
-    booking -->|Success| confirmed[Publish simulated confirmation]
-    booking -->|Failure| failed
+    request[Trip request] --> intelligence[Fetch destination data]
+    intelligence --> weather[Get weather from MCP server]
+    intelligence --> poi[Get places from MCP server]
+    weather --> scope[Weather and places in shared state]
+    poi --> scope
+    scope --> check\{Responses valid?}
+    check -->|Yes| research[Itinerary and vehicle research]
+    check -->|No| failure[Destination data error]
+    research --> review[Vehicle review and cost estimate]
 ```
 
-A CloudEvent carries the trip details as its `data` and uses attributes such as `type`, `source`, and `id` to identify the event. Kafka transports these events between the application and Flow.
+## MCP tools as workflow agents
 
-## Starting from the Step 04 project
+An MCP client is the connection to an MCP server. With [`@McpToolBox`](https://docs.quarkiverse.io/quarkus-langchain4j/dev/mcp.html#_using_mcp_tools_in_ai_services), a client makes the server's tools available to an AI service, and the model decides whether to call one while generating a response.
 
-This chapter starts from the completed Step 04 project instead of your Step 03 working copy. Moving from a synchronous REST call to an event-driven workflow touches the build, the configuration, both REST resources, and several new classes, and most of those changes are wiring that carries events between the REST API and the workflow. Starting from the finished project lets us concentrate on how Flow starts, pauses, and resumes a trip, while the rest of this page walks through every change so you know how the project differs from the one you built in Step 03.
+`@McpClientAgent` lets a workflow treat a remote MCP tool as one of its agents. The workflow supplies the arguments, calls the tool at a defined point, and saves the result for later steps. For required lookups, this ensures the tool runs before later steps without an extra model call to fetch the data.
 
-> [!NOTE]
-> **Container Runtime Needed**
-> Kafka runs through [Dev Services](https://quarkus.io/guides/dev-services), so a container runtime such as Docker or Podman must be running for this and the following chapters. (check the [requirements page](../../requirements/) for installation instructions)
+## Preparing the working copy
 
-<mark>Copy `section-3/step-04` to a working directory outside the step folders and open that copy in your IDE.</mark> All paths and commands below refer to this working copy.
+The Trip Intelligence MCP server lives in its own companion directory, `section-3/step-04-mcp-server`, and runs on port 8085 alongside the trip planner on port 8080. A container runtime (Docker or Podman) is needed so Dev Services can start PostgreSQL for the MCP server.
 
-The agents, guardrails, skill, and browser page are the same as in Step 03. What has changed in this step is how a request reaches that pipeline and how its result gets back to the customer:
+#### Option 1: Continue from Step 03
 
-```mermaid
-flowchart LR
-    browser[Browser] -->|"POST /trip/plan"| planApi[Planning API]
-    browser -->|"PUT /trip/approve"| approvalApi[Approval API]
-    planApi -->|Trip requested| flowIn[(flow-in topic)]
-    approvalApi -->|Decision| flowIn
-    flowIn --> workflow[Trip planner workflow]
-    workflow -->|Plan and outcome| flowOut[(flow-out topic)]
-    flowOut --> store[Trip plan store]
-    store -->|Status| planApi
+<mark>Keep working in your Step 03 working copy for the trip planner and apply the changes below.</mark> You can run the companion MCP server directly from `section-3/step-04-mcp-server` (or create your own copy if you want to experiment with its tools).
+
+#### Option 2: Follow the completed Step 04 project
+
+<mark>Copy `section-3/step-04` to a working directory and open that copy. Apply your model-provider settings.</mark> The code changes below are already included, so you can follow along and join the hands-on route at [Running the demo](#running-the-demo).
+
+## Inspecting the companion MCP server
+
+The companion project in `section-3/step-04-mcp-server` exposes two tools: `getWeatherForecast` and `getPointsOfInterest`. Points of interest are stored in a PostgreSQL database provided automatically by Dev Services and loaded from `import.sql` at startup. The weather tool returns fixed scenario data so the workshop behaves the same for everyone.
+
+### The PointOfInterest entity
+
+Points of interest are modeled as a JPA entity using Panache in `section-3/step-04-mcp-server`:
+
+**PointOfInterest.java**
+```java
+{snippet:insert("section-3/step-04-mcp-server/src/main/java/com/tripplanner/mcp/model/PointOfInterest.java")}
 ```
 
-The planning and approval APIs publish requests and decisions to `flow-in`. Flow publishes the plan and final outcome to `flow-out`, where the trip plan store records them so the planning API can return the current status to the browser.
+The `import.sql` file seeds the database with POI data for several cities (Rome, Barcelona, Florence, Madrid, Paris, Antwerp), each with entries for family, adventure, and business trip types.
 
-## Connecting Flow to Kafka
+### The tool class
 
-To enable Quarkus Flow, its messaging and LangChain4j integrations and the Kafka connector, we'll need to add a few new dependencies to our pom.xml. Quarkus Flow comes with its own BOM to keep its dependencies nicely in sync.
+`TripIntelligenceTools` exposes both lookups as MCP tools:
 
-**pom.xml (Flow BOM)**
-```xml
-{snippet:insert("section-3/step-04/pom.xml:38", "44")}
+**TripIntelligenceTools.java**
+```java
+{snippet:insert("section-3/step-04-mcp-server/src/main/java/com/tripplanner/mcp/TripIntelligenceTools.java")}
 ```
 
-**pom.xml (Flow and Kafka dependencies)**
-```xml
-{snippet:insert("section-3/step-04/pom.xml:73", "88")}
-```
+`@Tool` and `@ToolArg` come from `quarkus-mcp-server-http` and describe each tool to any MCP client that connects:
 
-Next, we need to add a few configuration items to the application.properties file to configure Quarkus flow to use Kafka, and to know which topics to send and receive Flow messages from. We also need to configure the appropriate message serializers.
+- `getWeatherForecast` picks its response from a configurable scenario, `sunny` by default. The other scenarios are `severe-weather`, `empty-poi`, `malformed-response`, and `timeout`. Start the server with `-Dquarkus.profile=<name>` to switch to one and see how the trip planner copes.
+- `getPointsOfInterest` uses Panache's `list()` to filter by destination and trip type, and wraps the result in a `PoiCatalog` record. The MCP server serializes that record to JSON on its own.
 
-**application.properties (Flow and messaging)**
+Both tools throw `IllegalArgumentException` for blank or out-of-range input, which reaches the MCP client as a tool error.
+
+The server's `application.properties` sets port 8085 to avoid conflicting with the trip planner on port 8080:
+
+**application.properties**
 ```properties
-{snippet:insert("section-3/step-04/src/main/resources/application.properties:20", "43")}
+{snippet:insert("section-3/step-04-mcp-server/src/main/resources/application.properties")}
 ```
 
-The application sends requests and decisions through `flow-in-producer` to the `flow-in` topic, where Flow reads them. Plans and final outcomes travel back through `flow-out` to the application's `flow-out-consumer`, which records them for the browser.
+## Connecting the trip planner to the MCP server
 
-## Sending the trip request as an event
+The trip planner needs a named MCP client so its new agents know which server to call, plus the `langchain4j-agentic-mcp` module that provides `@McpClientAgent`. The `tripIntelligence` client uses Streamable HTTP to reach the server on port 8085.
 
-In the previous version, `planTrip()` called the planning agents and returned their plan directly. Now the REST endpoint starts a **workflow** instead. It first stores the trip and creates a `PlanningRequest` containing the trip details and a request ID. It then publishes that request as a `com.tripplanner.trip.requested` CloudEvent. Flow listens for that event and starts a workflow instance to generate the plan.
+<mark>In your trip planner working copy, add the MCP client extension and the agentic MCP dependency to `pom.xml`:</mark>
 
-```mermaid
-flowchart TD
-    trip[Trip details] --> register[Store assigns request ID]
-    register --> data[Event data: request ID and trip details]
-    attributes[CloudEvent attributes: type, source, id] --> event[Trip requested CloudEvent]
-    data --> event
-    event --> topic[flow-in topic]
-    topic --> flow[Flow starts the workflow]
+**pom.xml (MCP dependencies)**
+```xml
+<dependency>
+    <groupId>dev.langchain4j</groupId>
+    <artifactId>langchain4j-agentic</artifactId>
+</dependency>
+<dependency>
+    <groupId>dev.langchain4j</groupId>
+    <artifactId>langchain4j-agentic-mcp</artifactId>
+</dependency>
+<dependency>
+    <groupId>io.quarkiverse.langchain4j</groupId>
+    <artifactId>quarkus-langchain4j-mcp</artifactId>
+</dependency>
 ```
 
-**TripPlannerResource.java (planTrip)**
-```java hl_lines="4-10 12 20"
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/resource/TripPlannerResource.java:43", "75")}
+<mark>Add the MCP client configuration to `src/main/resources/application.properties`:</mark>
+
+**src/main/resources/application.properties (MCP client)**
+```properties
+{snippet:insert("section-3/step-04/src/main/resources/application.properties:16", "19")}
 ```
 
-`register()` returns the trip details and new ID as a `PlanningRequest`. The emitter sends it through `flow-in-producer` with CloudEvent metadata, and the event type starts a Flow instance. `awaitPlan()` then waits for the store to receive a plan or failure, for at most `trip.planning.timeout`.
+The client name `tripIntelligence` selects this connection in both MCP agent interfaces.
 
-The request still waits for the plan, because the customer needs it on screen, but it returns as soon as the workflow pauses for approval. Its response body is now a `TripPlanStatus`, which wraps the plan together with the workflow identifiers.
+## Creating the weather and points-of-interest agents
 
-The resource also has two new endpoints. `GET /trip/plan/status` looks up a trip by either identifier, and `GET /trip/plan/latest` returns the most recent trip, which is how the browser restores a pending trip after a refresh.
+`WeatherAgent` calls `getWeatherForecast` with the destination and trip dates, while `PointsOfInterestAgent` calls `getPointsOfInterest` with the destination and trip type.
 
-## Starting and resuming the workflow
+<mark>Create `src/main/java/com/tripplanner/agentic/agents/WeatherAgent.java`:</mark>
 
-Once Flow starts the workflow, it needs a way to call the existing planning pipeline. `TripPlannerFlowAdapter` provides that connection: it passes the trip details to `TripPlannerSystem` during planning and creates a (simulated) booking confirmation after approval. The workflow controls when those calls happen and publishes the results.
-
-**TripPlannerFlowAdapter.java (adapter methods)**
+**WeatherAgent.java**
 ```java
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/flow/TripPlannerFlowAdapter.java:19", "34")}
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/agents/WeatherAgent.java")}
 ```
 
-The workflow itself publishes the generated plan and waits for the customer's decision before continuing. Its `descriptor()` method connects the incoming trip event to the planning task, the approval wait, and the final outcome events.
+<mark>Create `src/main/java/com/tripplanner/agentic/agents/PointsOfInterestAgent.java`:</mark>
 
-<mark>Open `src/main/java/com/tripplanner/agentic/flow/TripPlannerFlow.java` and find the `descriptor()` method:</mark>
-
-**TripPlannerFlow.java (workflow definition)**
+**PointsOfInterestAgent.java**
 ```java
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/flow/TripPlannerFlow.java:32", "57")}
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/agents/PointsOfInterestAgent.java")}
 ```
 
-The definition reads top to bottom, one call per stage of the trip:
+Both interfaces use `@McpClientName("tripIntelligence")` to reach the server. Their JSON responses are saved under `weather` and `pointsOfInterest`, ready for the next workflow phase.
 
-- `schedule()` starts a new workflow instance for every `com.tripplanner.trip.requested` event.
-- `withInstanceId()` hands the instance identifier to the planning task, so it can tie the workflow to the original request.
-- `switchWhenOrElse()` sends a failed plan straight to `publishFailure` and skips approval.
-- `emitJson()` publishes the plan as `com.tripplanner.trip.approval.requested`.
-- `listen()` pauses the workflow until a `com.tripplanner.trip.approval.done` event arrives. Its `.envelope(this::matchesDecision)` filter ignores an event with the wrong `flowinstanceid`, a mismatched decision, or an unreadable payload, and the workflow keeps waiting.
-- `switchCase()` publishes the confirmation, rejection, or failure. `END` stops each outcome from running into the next one.
+## Wiring the DestinationIntelligence phase
 
-A rejection goes straight to `publishRejection` and ends the workflow, so only an approved trip reaches the booking adapter. Every planning request starts its own workflow instance, and several trips can wait for a decision at the same time.
+`DestinationIntelligence` runs the two MCP agents in parallel at the start of each trip. Their JSON results enter the shared scope, where `DestinationEvidence` checks them before the research agents use them. An invalid response throws `TripIntelligenceException` so planning stops instead of passing bad destination data to the model.
 
-The three helper methods below `descriptor()` are the tasks the workflow runs. `plan()` binds the instance to its request in the store before calling the adapter, `resolveDecision()` checks the decision and finalizes the booking, and `matchesDecision()` is the `listen()` filter.
+<mark>Create `src/main/java/com/tripplanner/model/TripIntelligenceException.java`:</mark>
 
-<details class="info">
-<summary>Complete Flow class</summary>
-
-The complete source includes the imports, the injected adapter, store, and `ObjectMapper`, and all three helper methods.
-
-**TripPlannerFlow.java**
+**TripIntelligenceException.java**
 ```java
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/flow/TripPlannerFlow.java")}
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/model/TripIntelligenceException.java")}
 ```
 
-The `matchesDecision()` helper reads the instance extension and deserializes the decision with the injected mapper before checking the store. It keeps both checks in a single envelope predicate. Adding `dataAs()` after an instance-envelope filter would replace that predicate in this DSL instead of combining the checks.
+<mark>Create `src/main/java/com/tripplanner/agentic/workflow/DestinationIntelligence.java`:</mark>
 
-</details>
-
-
-## Handling failures outside the REST call
-
-Previously, a guardrail exception happened during the REST call, where `GuardrailExceptionMapper` could turn it into an HTTP response. Planning now runs inside the workflow after the REST endpoint publishes the request, so that mapper cannot handle exceptions from the agents. Instead, we'll now need to carry failures back through the workflow events.
-
-During planning or booking, the workflow catches failures and publishes a failed `TripPlanStatus`. `TripError.from()` gives guardrail failures a safe message, and the store records the result for the browser. If booking fails, the plan the customer reviewed stays available.
-
-## Keeping the result attached to its request
-
-The API needs a `requestId` to track the trip as soon as the HTTP request arrives. Flow assigns an `instanceId` when it starts the workflow. The REST resource publishes the request ID with the original `TripRequest` in `com.tripplanner.trip.requested`, and the store links it to the new instance ID so later events and browser requests refer to the same trip.
-
-The `TripPlanStatus` record carries the trip details and current outcome in both API responses and workflow events.
-
-**TripPlanStatus.java**
+**DestinationIntelligence.java**
 ```java
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/model/TripPlanStatus.java")}
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/workflow/DestinationIntelligence.java")}
 ```
 
-Along with both identifiers, the record carries:
+The `@Output` method validates the two results and combines them after both calls finish. Its `intelligenceComplete` output lets `TripPlannerSystem` continue to research, while the weather and places remain available under their own scope keys.
 
-- `request` and `plan`, the original trip details and the generated plan, which let the browser restore the trip after a refresh.
-- `status`, the current state.
-- `confirmation` once booking completes, or `error` and `message` when something fails.
+`DestinationEvidence.validate()` parses the JSON into records that mirror the server's weather and points-of-interest types, then checks three conditions:
 
-The `status` field follows the trip from planning through the customer's decision:
+- Every required field is present.
+- The numbers are sensible.
+- The response is about the destination we asked for.
 
-```mermaid
-stateDiagram-v2
-    [*] --> planning
-    planning --> awaiting_approval: plan ready
-    planning --> failed: planning failed
-    awaiting_approval --> decision_submitted: customer decides
-    decision_submitted --> confirmed: approved and booked
-    decision_submitted --> rejected: rejected
-    decision_submitted --> failed: booking failed
-```
+<mark>Create `src/main/java/com/tripplanner/agentic/workflow/DestinationEvidence.java`:</mark>
 
-When a workflow task fails, `failed()` moves the trip to `failed` without discarding a generated plan. If the HTTP wait times out, `withError()` adds a message to the response without changing the status, because the workflow may still finish.
-
-`TripPlanStore` keeps every trip in memory so the REST API can return the status recorded from workflow events. It maps each `requestId` to the trip's current status and each workflow `instanceId` back to its `requestId`. It also holds the decision submitted for each waiting instance and remembers the most recent request for `/trip/plan/latest`.
-
-**TripPlanStore.java (in-memory state)**
+**DestinationEvidence.java**
 ```java
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:30", "46")}
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/workflow/DestinationEvidence.java")}
 ```
 
-`register()` creates the entry when the planning request arrives, and `bind()` links the Flow instance to it when the workflow's `plan()` task starts.
+<mark>Open `src/main/java/com/tripplanner/resource/GuardrailExceptionMapper.java`, import `TripIntelligenceException`, make `ErrorResponse` `public`, and add the highlighted `TripIntelligenceException` check inside the loop:</mark>
 
-The workflow's events come back to the store on `flow-out-consumer`. Each event type published by an `emitJson()` task maps to a trip state, and the `flowinstanceid` extension, which Flow adds to every event it publishes, says which instance sent it.
-
-**TripPlanStore.java (outcome consumer)**
-```java
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:62", "81")}
+**GuardrailExceptionMapper.java (destination data failure mapping)**
+```java hl_lines="6-10"
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/resource/GuardrailExceptionMapper.java:24", "38")}
 ```
 
-The store checks every incoming event before recording it. `accept()` makes sure the workflow identifier matches a registered request and that the trip is in the right state, so a stale approval request for a rejected trip is ignored and the trip stays rejected. Once an outcome is accepted, the store wakes the `awaitPlan()` call in the waiting planning request. A workflow that fails while publishing its outcome has no event to send, so the store also implements Flow's `WorkflowExecutionListener` and handles `WorkflowFailedEvent` in `onWorkflowFailed()` as well. When a workflow really fails, the store records a safe failure for that request and keeps any plan the customer already reviewed.
+Returning HTTP 502 with error code `intelligence_unavailable` lets the frontend tell the customer that the destination data service failed rather than showing a generic error.
 
-## Resuming with the customer's decision
+<mark>Update `src/main/java/com/tripplanner/agentic/workflow/TripPlannerSystem.java` to insert `DestinationIntelligence` as the first step:</mark>
 
-The approval endpoint is new in this step. `TripApprovalResource` accepts `PUT /trip/approve` with the workflow's `instanceId` and a status of `approved` or `rejected`. It first asks the store to record the decision, which accepts it only for a trip that is waiting for a decision, and then publishes the decision for Flow.
-
-**TripApprovalResource.java (publishing the decision)**
-```java hl_lines="6 8"
-{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/resource/TripApprovalResource.java:46", "66")}
+**TripPlannerSystem.java (updated subAgents)**
+```java hl_lines="4"
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/workflow/TripPlannerSystem.java:12", "19")}
 ```
 
-The event type `com.tripplanner.trip.approval.done` is the one the workflow's `listen()` step waits for. The `flowinstanceid` extension names the instance the customer is deciding on, and `matchesDecision()` compares it with the waiting workflow, so each decision resumes the workflow it was made for. The endpoint answers with HTTP 202 as soon as the event is sent, because the workflow finishes the booking afterwards.
+## Enriching AI agent prompts
 
-```mermaid
-sequenceDiagram
-    participant Browser
-    participant API as REST and in-memory store
-    participant Flow as Flow via Kafka
-    Browser->>API: POST trip details
-    API->>Flow: Trip requested with request ID
-    Flow->>Flow: Bind instance ID and generate plan
-    Flow-->>API: Approval requested with both IDs and plan
-    API-->>Browser: Plan and instance ID
-    Note over Browser,Flow: HTTP request finished, workflow waiting
-    Browser->>API: Refresh and GET latest
-    API-->>Browser: Same request, plan and instance ID
-    Browser->>API: PUT decision for instance ID
-    API->>Flow: Decision event with instance extension
-    API-->>Browser: 202 decision_submitted
-    Flow-->>API: Confirmed, rejected or failed event
-    Browser->>API: GET status for instance ID
-    API-->>Browser: Recorded outcome with reviewed plan
+With weather and POI data now in the scope, the AI agents can reference it.
+
+<mark>Update `src/main/java/com/tripplanner/agentic/agents/ItineraryPlannerAgent.java` to accept `weather` and `pointsOfInterest` parameters and use them in the prompt:</mark>
+
+**ItineraryPlannerAgent.java**
+```java hl_lines="18-19 27-32 42-44"
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/agents/ItineraryPlannerAgent.java")}
 ```
 
-The browser shows the workflow identifier so you can compare it with the CloudEvents later. The page shows `decision_submitted` and keeps polling `GET /trip/plan/status` until the backend reports `confirmed`, `rejected`, or `failed`.
+<mark>Update `src/main/java/com/tripplanner/agentic/agents/VehicleAdvisorAgent.java` to accept a `weather` parameter:</mark>
 
-<details class="info">
-<summary>Validation, timeouts, and error responses</summary>
+**VehicleAdvisorAgent.java**
+```java hl_lines="16-17 23-26 36-37"
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/agents/VehicleAdvisorAgent.java")}
+```
 
-`PUT /trip/approve` needs a nonblank `instanceId` and a `status` of `approved` or `rejected`. An invalid decision returns HTTP 400, an unknown trip 404, and a trip in any other state 409, so only decisions for a trip awaiting approval reach Kafka.
+<mark>Update `src/main/java/com/tripplanner/agentic/workflow/ResearchPhase.java` to pass the new parameters through:</mark>
 
-</details>
+**ResearchPhase.java**
+```java hl_lines="22-24"
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/agentic/workflow/ResearchPhase.java")}
+```
 
+## Tightening the request validation
 
-## Trying it out: following a trip through the running application
+In Step 02, the Duration field accepted any number so you could trigger the rental tool's input guardrail with something outside 1 to 30 days. Now the MCP server has its own limit, because `getWeatherForecast` only accepts trips of up to 30 days. A longer trip would fail at the MCP tool call instead of giving the customer a clear validation message.
 
-Whew, that was a lot of code and theory right? Let's see it in action now, and hopefully it'll all make sense!
+<mark>Open `src/main/java/com/tripplanner/resource/TripPlannerResource.java` and update the highlighted lines to validate the request before calling `tripPlannerSystem`:</mark>
 
-<mark>Start dev mode from your working copy with `./mvnw quarkus:dev` (`.\mvnw.cmd quarkus:dev` on Windows), then open [http://localhost:8080](http://localhost:8080).</mark>
+**TripPlannerResource.java**
+```java hl_lines="12 15 18 26-28 38 41-53"
+{snippet:insert("section-3/step-04/src/main/java/com/tripplanner/resource/TripPlannerResource.java")}
+```
 
-<mark>Generate a trip with a future start date and note its workflow identifier.</mark> A family trip to the California coast for seven days and four travelers is a useful comparison with the previous chapters.
+Anything outside 1 to 30 days now gets HTTP 400 with a clear message on the form before the workflow starts. The Step 02 guardrail still protects the rental tool's arguments, while this check protects the MCP call upstream.
 
-The page shows the generated plan and offers **Approve Trip** and **Reject Trip**. The workflow identifier above the itinerary identifies this trip when you inspect its events later.
+## Running the demo
 
-![A generated seven-day trip awaiting approval, with its workflow identifier above the itinerary](../../images/section-3-step-04-awaiting-approval.png)
+The two applications run side by side. <mark>Start the companion MCP server first, in its own terminal from the repository root:</mark>
 
-<mark>Refresh the browser without restarting the application. Compare the restored workflow identifier and plan with the ones you noted, and check the original destination, start date, duration, travelers, budget, and preferences in the restored form or `/trip/plan/latest` response.</mark> The same pending trip should come back from the store, with the plan the agents already generated.
+#### Linux / macOS
 
-### Approving the pending trip
+```bash
+cd section-3/step-04-mcp-server
+./mvnw quarkus:dev
+```
 
-<mark>Click **Approve Trip**.</mark> The plan stays visible while the decision is submitted and the simulated booking finishes. The page then shows `confirmed` with a `MOS-...` booking reference. The booking is simulated, much to the disappointment of the sales team, who were hoping to see real reservations.
+#### Windows
 
-![The same workflow after approval, showing a simulated booking reference](../../images/section-3-step-04-confirmed.png)
+```cmd
+cd section-3\step-04-mcp-server
+.\mvnw.cmd quarkus:dev
+```
 
-### Rejecting a different trip
+<mark>Then start the trip planner from your working copy in a second terminal:</mark>
 
-<mark>Generate another trip, note its new workflow identifier, and click **Reject Trip**.</mark> The page briefly shows `decision_submitted`, then reports `rejected` while keeping the plan visible.
+#### Linux / macOS
 
-<mark>Refresh the browser and confirm that this trip remains rejected with its plan still visible.</mark>
+```bash
+./mvnw quarkus:dev
+```
 
-![A different workflow with its rejection recorded and the reviewed plan still visible](../../images/section-3-step-04-rejected.png)
+#### Windows
 
-### Inspecting the workflow and events
+```cmd
+.\mvnw.cmd quarkus:dev
+```
 
-Now let's hop over to the Dev UI to inspect what has just happened.
+<mark>Open [http://localhost:8080](http://localhost:8080) and generate a 5-day family trip to `Barcelona`.</mark> Look for the weather in the vehicle recommendation and for places from `import.sql`, such as Barcelona Science Museum or Barcelona Central Park, in the itinerary. The model may choose which places to include, so a particular name is not guaranteed. The database lookup matches the city name as written, so `barcelona` in lowercase or an unseeded city returns an empty list.
 
-<mark>Open the Dev UI at [http://localhost:8080/q/dev](http://localhost:8080/q/dev). You'll notice a new Quarkus Workflows card. Click on it and then select **Workflows**</mark>. Inspect `trip-planner-flow`. Its diagram shows the planning task, the approval publication, the wait, and the outcome branches.
+![A five-day family trip to Barcelona whose vehicle recommendation mentions the sunny forecast and whose itinerary includes seeded points of interest](../../images/section-3-step-06-weather-itinerary.png)
 
-![Quarkus Flow Dev UI diagram of trip-planner-flow, from planTrip through the approval wait to the confirmation, rejection, and failure branches](../../images/section-3-step-04-flow-diagram.png)
+After viewing the plan, <mark>open the Dev UI, click **Executions** on the LangChain4j Agentic card, and expand the latest run.</mark> The `DestinationIntelligence` phase appears as `fetchIntelligence` before the research agents. Its `getWeatherForecast` and `getPointsOfInterest` children are ACTION rows for direct MCP calls. Inspect their results to see which weather and places were supplied before the AI agents wrote the plan.
 
-<mark>Go back to the main Dev UI page and open **Apache Kafka Client > Topics**</mark>. Inspect `flow-in`. Find the `com.tripplanner.trip.requested` and `com.tripplanner.trip.approval.done` events for the approved trip. The first has the request ID and original trip details in its payload; the second has the workflow identifier in its `ce_flowinstanceid` header and decision payload.
-
-Inspect `flow-out` and <mark>click the approved trip's `com.tripplanner.trip.approval.requested` and `com.tripplanner.booking.finalized` messages to open their values and headers.</mark> Compare their `ce_flowinstanceid` headers with the workflow identifier you noted in the browser. Kafka carries CloudEvent attributes as `ce_` headers, so both messages should name the same instance. Their payloads contain the plan and original request, while `ce_flowtaskid` identifies the publishing task.
-
-![The booking.finalized event on flow-out, with the status envelope as its value and the CloudEvent headers, including ce_flowinstanceid and ce_type](../../images/section-3-step-04-kafka-flow-out.png)
-
-<mark>Find the rejected trip's messages in `flow-out` using its workflow identifier.</mark> Its events should end with `com.tripplanner.trip.rejected`, with no booking confirmation for that instance.
+![Dev UI Executions for planTrip, with fetchIntelligence running the two MCP tool calls as ACTION rows before the research, vehicle review and cost estimation agents](../../images/section-3-step-06-devui-executions.png)
 
 ## What's next?
 
-The customer can now leave a plan awaiting approval and return after a browser refresh, with a decision event resuming the matching workflow. In Step 05, we'll persist workflow and trip state so the same journey can continue after an application restart.
+The trip planner now checks the weather and local attractions before any model writes an itinerary, and the workflow itself decides when those MCP tools run. In Step 05, we'll evaluate whether changes to prompts, skills, or models actually produce good plans, using an evaluation harness and traces in Langfuse.
 
-[Continue to Step 05 - Resilient Agentic Workflows with Persistence](../step-05/)
+[Continue to Step 05 - Testing, Evaluation, and Observability](../step-05/)
+
+## Troubleshooting
+
+<details class="warning">
+<summary>Connection refused when generating a trip plan</summary>
+
+Make sure `section-3/step-04-mcp-server` is running on port 8085. The MCP client connects lazily on the first tool call, so the trip planner starts without the MCP server, and the first trip plan request fails if port 8085 is unreachable.
+
+</details>
+
+
+<details class="warning">
+<summary>Unsatisfied dependency for McpClient</summary>
+
+Verify that `quarkus-langchain4j-mcp` is in the trip planner's `pom.xml` dependencies and that the `tripIntelligence` name in `application.properties` matches the `@McpClientName` qualifier.
+
+</details>
+
+
+<details class="warning">
+<summary>Trip plan fails with intelligence_unavailable</summary>
+
+The MCP server returned data the trip planner could not validate. Check that the MCP server is running the default `sunny` scenario and that its database was seeded. If you started the server with a test profile such as `malformed-response` or `timeout`, restart it without that profile.
+
+</details>

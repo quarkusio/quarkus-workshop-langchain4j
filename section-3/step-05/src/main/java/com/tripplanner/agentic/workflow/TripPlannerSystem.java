@@ -12,6 +12,7 @@ public interface TripPlannerSystem extends MonitoredAgent {
     @SequenceAgent(
             outputKey = "tripPlan",
             subAgents = {
+                    DestinationIntelligence.class,
                     ResearchPhase.class,
                     VehicleReviewLoop.class,
                     CostEstimatorAgent.class

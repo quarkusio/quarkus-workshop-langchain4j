@@ -1,420 +1,405 @@
 ---
-title: "Step 5 - Resilient Agentic Workflows with Persistence"
+title: "Step 5 - Testing, Evaluation, and Observability"
 layout: page
 content-toc: true
 ---
-# Step 05 - Resilient Agentic Workflows with Persistence
+# Step 05 - Testing, Evaluation, and Observability
 
-The Miles of Smiles team has been trying out the approval flow from Step 04, and everything works well until the application needs to restart, scale up/down, or a pod gets rescheduled to a different node on their Kubernetes cluster.
+In Step 04, we connected the planner to weather and points-of-interest tools through MCP so it could use their results when recommending a trip. Even with those details, the model still has to choose activities that fit the customer's request. It might, for example, recommend three days of sightseeing in Rome's historical center when the family specifically asked to visit coastal towns. Miles of Smiles needs to catch that mismatch before relying on customer feedback.
 
-A customer who was still reading their itinerary comes back to an empty form, with no way to approve the trip they had just generated. Although the agents had finished their work, the plan and its pending approval were only held in memory.
+We need a way to check whether changes to our prompts, skills, or models improve the results, or at least don't make them worse. Evaluation gives us a repeatable way to make that comparison.
 
-We'll address this resilience issue by saving enough information for the customer to continue where they left off. Along the way, we'll see how Quarkus Flow restores a waiting workflow and how we can store the trip and workflow state in a database .
+## Evaluating with Langfuse
 
-## Workflow state and application state
+Evaluation gives the planner a known trip request and checks the resulting plan against a description of what a satisfactory answer should contain. For a family asking for three days around Rome with coastal towns, we would expect a complete three-day itinerary with activities that fit the family and include a coastal visit. Repeating this request after a prompt or model change lets us compare the plans against the same expectations.
 
-For the application to be resilient, the application needs to **remember both where it paused and what it was showing the customer***. These are saved separately in the same database, so the workflow can continue waiting for approval while the browser retrieves the trip details.
+[Langfuse](https://langfuse.com/docs/evaluation/core-concepts) is a platform for recording AI application runs and evaluating their results. We'll keep our trip requests and expectations in a dataset there, then compare runs as experiments. The [Quarkus Langfuse extension](https://docs.quarkiverse.io/quarkus-langfuse/dev/index.html) connects our application to Langfuse, sends planning traces, and lets the application set up the dataset and evaluator. This gives us the plan, its score, and the calls that produced it in one place.
 
 ```mermaid
-flowchart TD
-    workflow["Approval workflow"]
-    store["Trip plan store"]
-    browser["Results page"]
-
-    subgraph database["PostgreSQL"]
-        progress[("Workflow progress")]
-        trip[("Trip details")]
-    end
-
-    workflow -->|Saves and restores| progress
-    store -->|Saves and reads| trip
-    browser -->|Requests the plan| store
+flowchart LR
+    sample["Same trip request<br/>and expectations"] --> first["First planning run"]
+    sample --> second["Run after a change"]
+    first --> compare["Compare plans<br/>and scores"]
+    second --> compare
 ```
 
-Quarkus Flow handles the workflow side through its persistence extension, while our application uses Hibernate for the trip records.
+## Judge models
 
-## Preparing the working copy
+Some requirements can be checked directly, such as whether a three-day trip has three itinerary days. Others need judgment. A plan might mention the coast without offering a useful coastal visit. A judge model reads the completed plan and uses a rubric, or scoring instructions, to assess it against the request. It returns a score with an explanation that we can check against the plan.
+
+We'll also add a judge to the vehicle budget guardrail. This judge checks a recommendation while the planner is working and can ask the vehicle agent to try again. The Langfuse judge scores a completed plan during an evaluation run, so its verdict helps us assess the planner without changing that plan.
+
+## Testing with scripted responses
+
+Before asking a judge to assess a live plan, we need to know that our checks work and that the workflow passes the right information between agents. Plans with known good and bad contents let us test the structural checks. Scripted model responses then give the workflow predictable replies while the MCP agents call the Trip Intelligence server. This lets us check whether weather and points of interest reach the itinerary planner without model variation obscuring a wiring problem.
+
+```mermaid
+flowchart LR
+    fixtures["Known plans"] --> structure["Do the checks catch defects?"]
+    scripts["Scripted replies + MCP data"] --> workflow["Does the workflow pass data correctly?"]
+    live["Live model + saved request"] --> quality["Does the plan meet the request?"]
+```
+
+## Understanding scores and traces
+
+A score is a starting point for reviewing a plan. The judge's explanation tells us which requirement it thought the plan missed, and a trace shows the agent calls and MCP tool results from that planning run. If the score is low, we'll compare the explanation with the plan, then use the trace to find where the recommendation came from. After a change, we can compare two experiments to see how their plans and scores differ.
+
+## Prepare the working copy
 
 #### Option 1: Continue from Step 04
 
+<mark>Stop dev mode in your Step 04 working copy, then copy `section-3/step-05/pom.xml` over `pom.xml` in your working copy. Keep any local model-provider dependencies you added earlier.</mark> Use the completed Step 05 project for comparison if you get stuck.
 
-<mark>Apply the changes below to your working project.</mark> Keep your existing model-provider settings and dependencies. Dev mode restarts automatically when it detects the `pom.xml` change; the first restart will take longer than usual because Dev Services is now starting a PostgreSQL container.
+<mark>Remove the Step 04 tests from your working copy: `src/test/java/com/tripplanner/agentic/`, `src/test/java/com/tripplanner/mcp/`, and `src/test/frontend/`.</mark> These tests remain available in `section-3/step-04`. The Step 05 test configuration selects the evaluation suite.
+
+<mark>Then follow the page from [the vehicle guardrail changes](#check-vehicle-budgets-with-a-judge-model) onwards.</mark> The first dev mode start after the POM change takes longer than usual because Dev Services pulls and starts the Langfuse containers.
 
 #### Option 2: Follow the completed Step 05 project
 
+<mark>Copy `section-3/step-05` to a working directory and open that copy. Apply your model-provider settings.</mark> Every file on this page is already there, so you can follow along and join the hands-on part at [Run the offline tests](#run-the-offline-tests).
 
-<mark>Copy `section-3/step-05` to a working directory and open that copy. Apply your existing model-provider settings, keeping the supplied persistence configuration.</mark> The code changes below are already included, so you can follow along. Configure container reuse before starting the application, then join the hands-on route at [Verifying workflow recovery after a restart](#verifying-workflow-recovery-after-a-restart).
+You still need a container runtime for Dev Services, and the live evaluation runs need the companion Trip Intelligence MCP server (`section-3/step-04-mcp-server`) running on port 8085. The judge in Langfuse calls OpenAI, so dev mode needs `OPENAI_API_KEY` set for the quality run. If you use another provider, read the note in [Configure the Langfuse evaluator](#configure-the-langfuse-evaluator) first.
 
+The updated POM adds the LangChain4j evaluation module for loading samples and running checks, `jackson-dataformat-yaml` for reading `samples.yaml`, and OpenTelemetry plus the Langfuse extension to record planning runs and send them to Langfuse.
 
-## Configuring PostgreSQL
-
-Quarkus can start PostgreSQL for us through Dev Services, so the database starts together with the application. We do need to add the driver and the Flow persistence extension, then make sure the database is kept when the application stops.
-
-<mark>Run the following Maven command to add the PostgreSQL driver and the Flow persistence extension:</mark>
-
-```shell
-./mvnw quarkus:add-extension -Dextensions="quarkus-flow-jpa,quarkus-jdbc-postgresql"
+**pom.xml (evaluation and tracing dependencies)**
+```xml
+{snippet:insert("section-3/step-05/pom.xml:78", "105")}
 ```
 
-The existing Quarkus Flow BOM keeps `quarkus-flow-jpa` on the same version as the other Flow extensions. `quarkus-flow-jpa` also brings in Hibernate ORM with Panache, which we'll use to save the trip plan.
+Maven runs the fixture-based tests with `./mvnw test`. The `evals` profile selects the live integration tests through Failsafe, so we'll use it when we reach the MCP and model evaluations.
 
-<mark>Add the database and workflow persistence settings to `src/main/resources/application.properties`:</mark>
+## Check vehicle budgets with a judge model
 
-**src/main/resources/application.properties (database and workflow persistence)**
-```properties
-{snippet:insert("section-3/step-05/src/main/resources/application.properties:45", "50")}
-```
+An economy-budget customer should not receive an expensive vehicle recommendation. The existing brand list catches an obvious luxury brand such as Ferrari, but can miss an expensive model from another manufacturer. We'll add a judge to the guardrail so it can check the vehicle before the workflow continues and ask the vehicle agent to try again when needed. This judge acts during planning. The Langfuse judge we'll configure later scores a completed plan for an evaluation run, and its score does not change the customer's plan.
 
-The two Hibernate settings support the exercise:
+The budget judge returns a verdict and a reason, which we'll represent with a Java record.
 
-- `%dev.quarkus.hibernate-orm.schema-management.strategy=update` lets Hibernate create the tables and keep their contents across dev-mode startups. Its usual Dev Services setting, `drop-and-create`, would leave us with an empty database every time we restarted.
-- `quarkus.hibernate-orm.mapping.format.global=ignore` keeps Hibernate's JSON serialization of our records independent of the application's REST and CloudEvent mapper customizations.
+<mark>Create `src/main/java/com/tripplanner/guardrails/BudgetVerdict.java`:</mark>
 
-For a production application, an explicitly configured datasource and controlled schema migrations would be a better choice than letting Hibernate update the schema automatically.
-
-### Keeping PostgreSQL between restarts
-
-Keeping the tables is only useful if the next run connects to the same database. We also need to enable container reuse so that Testcontainers, which Dev Services uses to run PostgreSQL, keeps the database container available across application restarts.
-
-<mark>Choose one of the following ways to enable container reuse before starting or restarting dev mode.</mark>
-
-#### Bash / Zsh
-
-<mark>Set the variable in the shell you are using to run the app:</mark>
-```bash
-export TESTCONTAINERS_REUSE_ENABLE=true
-```
-
-#### PowerShell
-
-<mark>Set the variable in the shell you are using to run the app:</mark>
-```powershell
-$env:TESTCONTAINERS_REUSE_ENABLE = "true"
-```
-
-#### direnv
-
-<mark>Add this line to `.envrc` in the project directory:</mark>
-```bash
-export TESTCONTAINERS_REUSE_ENABLE=true
-```
-<mark>Run `direnv allow` to activate it.</mark>
-
-#### ~/.testcontainers.properties
-
-<mark>Add this line to `.testcontainers.properties` in your home directory, creating the file if needed:</mark>
-```properties
-testcontainers.reuse.enable=true
-```
-
-#### devbox
-
-<mark>Add the `env` setting to your project's `devbox.json`, preserving any existing packages and settings:</mark>
-```json
-\{
-  "packages": [],
-  "env": \{
-    "TESTCONTAINERS_REUSE_ENABLE": "true"
-  }
-}
-```
-
-<mark>Enter a `devbox shell` in the project directory.</mark> The environment variable is available inside that shell.
-
-> [!WARNING]
-> **Keep the same database**
-> <mark>Keep the datasource settings unchanged between runs and leave the PostgreSQL container running until the exercise is complete.</mark> If the application starts with a fresh container, the tables will be empty even if the previous run saved its data correctly.
-
-## Persisting and restoring Quarkus Flow instances
-
-With the database ready, Flow can save a waiting workflow and restore it when the application starts again. The `quarkus.flow.persistence.auto-restore=true` setting added above makes the default restoration behavior explicit. On startup, Flow reloads the saved workflow and goes straight back to waiting for the customer's decision, with the plan the agents generated before the restart.
-
-<details class="info">
-<summary>Does this also save the agents' working state?</summary>
-
-The restart exercise begins after the agents have generated the plan, while the workflow is waiting for approval. At that point, restoring the workflow and its completed plan is enough to continue to simulated booking. LangChain4j's shared `AgenticScope` is only needed while the agents are running, so it stays in memory.
-
-Saving that scope is a separate feature, with its own serialization and recovery logic through `AgenticScopeSerializer` and a deserialization-package registration. You would need it to resume a workflow in the middle of an agent's execution.
-
-</details>
-
-
-## Persisting application state with Hibernate ORM and Panache
-
-Flow can now resume the approval process, but the browser also needs the customer's plan after a restart. We will save the trip details in PostgreSQL so the application can return the same plan when the browser reloads.
-
-<details class="info">
-<summary>Why not read the plan back from Kafka?</summary>
-
-The outcome events already carry the request and plan, and Kafka can retain them after the application stops. But a restarted consumer resumes from its committed offset and only reads new events. Restoring the waiting workflow also takes Flow's own checkpoint, which lives in PostgreSQL, so we store the trip records in the same database.
-
-</details>
-
-
-### Defining a Panache entity
-
-Each trip needs a database row that keeps the customer's request and plan available after a restart.
-
-<mark>Create `src/main/java/com/tripplanner/model/TripPlanEntity.java`:</mark>
-
-**TripPlanEntity.java**
+**BudgetVerdict.java**
 ```java
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/model/TripPlanEntity.java")}
+{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/guardrails/BudgetVerdict.java")}
 ```
 
-`requestId` identifies the trip before Flow starts. The same row picks up an `instanceId` when the workflow is created, and later the plan, the accepted decision, and the outcome. `@JdbcTypeCode(SqlTypes.JSON)` stores the request, plan, confirmation, and decision as JSON columns while keeping them as typed Java fields, and the saved request is what lets the browser restore the form and page header.
+<mark>Create `src/main/java/com/tripplanner/guardrails/VehicleBudgetJudge.java`:</mark>
 
-The entity extends `PanacheEntityBase` so it can define its own ID. `allocationSize = 1` stops each application instance from reserving its own block of IDs, which keeps the ordering we use to find the latest request.
-
-The [Hibernate ORM with Panache guide](https://quarkus.io/guides/hibernate-orm-panache) has more about entity mapping and queries.
-
-### Adding transactional persistence and queries
-
-The store will continue receiving the same events and returning the same `TripPlanStatus` envelope, including both identifiers and the original request. The edits below move its reads and writes into the database, with changed lines highlighted. All of them are in the store and its new entity.
-
-<mark>Open `src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java`. Remove the `requests`, `instances`, and `decisions` maps, the `latestRequestId` field, and the `HashMap` and `Map` imports. Update the imports as highlighted below, keeping the logger and injected `ObjectMapper`:</mark>
-
-**TripPlanStore.java (imports and fields)**
-```java hl_lines="16 21 25-26 30"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:3", "39")}
-```
-
-The in-memory implementation used synchronized methods to protect those maps. Database transactions and locks will now protect the records, including when more than one application instance connects to the same database.
-
-<mark>Replace `register()` and `bind()` with the following versions, removing their `synchronized` modifiers:</mark>
-
-**TripPlanStore.java (saving the request before planning)**
-```java hl_lines="1-8 11-17 20-21"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:41", "62")}
-```
-
-`register()` commits the request before the REST resource publishes the planning event. When Flow starts, `bind()` locks that trip's row to check the request and attach its workflow identifier before the agents run. Other trips have separate rows, so they can be planned at the same time.
-
-### Committing outcomes before acknowledging events
-
-The store must save each outcome before acknowledging its Kafka event. If the database commit fails, the event is negatively acknowledged and its Kafka offset stays uncommitted.
-
-```mermaid
-flowchart TD
-    event[Outcome event] --> save[Lock trip row and save outcome]
-    save --> commit\{Commit succeeds?}
-    commit -->|Yes| ack[Acknowledge event]
-    commit -->|No| nack[Negative acknowledgement]
-```
-
-<mark>Add `@Blocking` to `consume()` and the highlighted comment, keeping its event names, dispatch, and exception handling unchanged:</mark>
-
-**TripPlanStore.java (outcome consumer)**
-```java hl_lines="2 20"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:64", "85")}
-```
-
-<mark>Replace the private synchronized `accept()` method with this public transactional version:</mark>
-
-**TripPlanStore.java (saving a correlated outcome)**
-```java hl_lines="1-2 4-8 10 14-18"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:87", "105")}
-```
-
-`@Blocking` moves the database work off the messaging event loop. `accept()` locks the trip row so concurrent updates cannot overwrite each other, and `@Transactional(REQUIRES_NEW)` commits its changes before `message.ack()` runs. Quarkus applies this transaction even though the call comes from the same bean. Malformed JSON is ignored, while a database failure goes to the messaging failure handler and leaves the event unacknowledged.
-
-`accept()` checks that an outcome belongs to the right trip and can follow its current state. A completed trip keeps its outcome when an old approval event arrives, and a final outcome adds its confirmation or error next to the plan the customer reviewed.
-
-### Keeping the decision and failure outcome
-
-The workflow checks a decision against the one accepted by the REST resource before resuming. Saving that accepted decision alongside the trip lets this check continue to work after the in-memory maps are gone.
-
-<mark>Replace `submitDecision()` and `matchesDecision()` with these database-backed versions:</mark>
-
-**TripPlanStore.java (persisting the accepted decision)**
-```java hl_lines="1-6 9-14 17-21"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:107", "128")}
-```
-
-Locking the row while accepting a decision makes concurrent submissions take turns. The first moves it to `decision_submitted`, and a later submission receives HTTP 409 because the trip is no longer awaiting a decision. The confirmed, rejected, or failed outcome is recorded when its event arrives.
-
-<mark>Replace `submissionFailed()` and `onWorkflowFailed()` with the following versions, removing their `synchronized` modifiers and the old map updates and `notifyAll()` call:</mark>
-
-**TripPlanStore.java (persisting failures)**
-```java hl_lines="1-11 15 18"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:130", "148")}
-```
-
-If a workflow fails while publishing an outcome, the lifecycle listener saves a safe error in the database while retaining the original request and any reviewed plan. A trip that already has a final outcome keeps it when a late failure arrives.
-
-### Reading saved trips in short transactions
-
-The planning HTTP request waits for its result but releases its database connection between reads while the agents run. Each status lookup gets a short transaction, with the polling delay outside it.
-
-<mark>Update `awaitPlan()` as highlighted. Remove `synchronized` and replace the map read and `timedWait()` call, without adding a transaction around this method:</mark>
-
-**TripPlanStore.java (bounded waiting)**
-```java hl_lines="1 4 8-9"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:150", "160")}
-```
-
-<mark>Replace `byRequestId()`, `byInstanceId()`, and `latest()`, removing their `synchronized` modifiers, and add `toStatus()`. Keep the existing `error()` helper and the separate `TripPlanStatus` record unchanged:</mark>
-
-**TripPlanStore.java (queries and response conversion)**
-```java hl_lines="1-3 6-8 11-14 17-19"
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java:162", "181")}
-```
-
-Each lookup runs in a short transaction, so `awaitPlan()` holds a connection only while it reads. Two details are easy to miss:
-
-- `latest()` orders by sequence ID, so the latest request stays the most recently created trip, even after an older trip is updated or the application restarts.
-- `toStatus()` builds the API response from the entity's typed fields, so the browser receives the saved plan and current outcome.
-
-<details class="info">
-<summary>Complete updated TripPlanStore.java</summary>
-
-The complete file is included here for comparison with the focused edits above.
-
-**TripPlanStore.java**
+**VehicleBudgetJudge.java**
 ```java
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/flow/TripPlanStore.java")}
+{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/guardrails/VehicleBudgetJudge.java")}
 ```
 
-</details>
+The judge reads the budget tier together with the vehicle type, model, and the recommending agent's reasoning. Its prompt asks it to reject a recommendation when it is uncertain whether the vehicle fits an economy budget.
 
+Unlike the workflow agents that read and write values in `AgenticScope`, the budget judge is a standalone model helper called directly from Java inside the guardrail. `@RegisterAiService` creates a CDI bean for an interface whose methods send `@SystemMessage` and `@UserMessage` prompts to a configured model (`judgeModel` here) and deserialize the reply into `BudgetVerdict`. It also carries `@ApplicationScoped` because `VehicleAdvisorAgent` runs inside `@ParallelAgent` on worker threads where no HTTP request context is active, so the default `@RequestScoped` scope would fail with `RequestScoped context was not active`.
 
-<details class="info">
-<summary>Does this make database writes and Kafka sends atomic?</summary>
+<mark>Update the highlighted lines in `src/main/java/com/tripplanner/guardrails/TripAppropriatenessGuardrail.java` to inject and use the judge:</mark>
 
-The database transactions cover only the store operations, while model calls, event publication, and polling delays run outside them. A process crash between saving a request or decision and sending its event can still leave a record with no corresponding event, and closing that gap would take a delivery design such as a transactional outbox. The restart exercise checks recovery of a saved approval wait.
-
-</details>
-
-
-## Verifying workflow recovery after a restart
-
-We're ready to try the customer journey that prompted this change, using one trip and leaving it awaiting approval while we restart the application. The agents generate the plan before shutdown, and afterward the application restores what it saved and continues with the customer's decision.
-
-```mermaid
-sequenceDiagram
-    actor Customer
-    participant App as Application
-    participant DB as PostgreSQL
-
-    Customer->>App: Request a trip
-    App->>App: Agents generate the plan
-    App->>DB: Save trip details and<br/>workflow progress
-    App-->>Customer: Show plan for approval
-
-    Note over App,DB: Application restarts<br/>Database remains
-
-    App->>DB: Load workflow progress
-    DB-->>App: Waiting for approval
-    Customer->>App: Refresh results page
-    App->>DB: Read saved trip details
-    DB-->>App: Original plan
-    App-->>Customer: Show the same trip
-    Customer->>App: Approve trip
-    App->>App: Simulate booking
-    App->>DB: Save booking confirmation
-    App-->>Customer: Show confirmation
+**TripAppropriatenessGuardrail.java**
+```java hl_lines="24-26 36-37 81-95"
+{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/guardrails/TripAppropriatenessGuardrail.java")}
 ```
 
-<mark>Start dev mode from your project directory, in the shell where container reuse is enabled:</mark>
+For economy budgets, the guardrail still rejects brands in `OBVIOUS_LUXURY_BRANDS` without calling the judge. Other recommendations go to the judge, whose verdict determines whether the guardrail asks the vehicle agent for an affordable alternative.
+
+<mark>Add the `judgeModel` configuration and OTLP log setting to `src/main/resources/application.properties`:</mark>
+
+**application.properties (judgeModel)**
+```properties
+# Judge model for LLM-based guardrail evaluation (fast, cheap)
+quarkus.langchain4j.judgeModel.chat-model.provider=openai
+quarkus.langchain4j.openai.judgeModel.api-key=$\{OPENAI_API_KEY}
+quarkus.langchain4j.openai.judgeModel.base-url=$\{OPENAI_BASE_URL:https://api.openai.com/v1/}
+quarkus.langchain4j.openai.judgeModel.chat-model.model-name=gpt-4o-mini
+quarkus.langchain4j.openai.judgeModel.chat-model.temperature=0
+quarkus.langchain4j.openai.judgeModel.timeout=30
+
+# Suppress OTLP sender retries while Langfuse Dev Services is still starting up.
+%dev.quarkus.log.category."io.quarkus.opentelemetry.runtime.exporter.otlp.sender".level=ERROR
+```
+
+The budget judge uses its own model configuration, so you can change it independently of the agents that generate the plan.
+
+## Define acceptable plans for sample requests
+
+The Rome example gives us a repeatable question: does a plan for a three-day family trip include a coastal town? A sample saves the planner inputs alongside a description of an acceptable result. We can then change the planner and compare each new plan against the same requirements.
+
+<mark>Create `src/main/resources/evaluation/samples.yaml`:</mark>
+
+**samples.yaml**
+```yaml
+{snippet:insert("section-3/step-05/src/main/resources/evaluation/samples.yaml")}
+```
+
+In `rome-family-three-days`, the `parameters` are the trip request and `expected-output` describes what a satisfactory plan contains, including family-friendly activities and a coastal town. Several itineraries could meet those requirements, so the sample does not prescribe exact wording or stops.
+
+The Java checks use the request parameters to check details such as the number of days. The Langfuse judge compares the generated plan with `expected-output`.
+
+The samples belong in the main resources because dev mode reads them at startup and copies them into the `trip-plan-samples` dataset in Langfuse. Edit the YAML file to keep changes in your project, then restart dev mode to update the dataset.
+
+## Write the evaluation rubric
+
+Java can check whether the itinerary has three days, but assessing whether its activities suit a family requires judgment. We'll give the Langfuse evaluator a rubric that tells it how to compare the plan with the sample's requirements.
+
+<mark>Create `src/main/resources/evaluation/rubric.txt`:</mark>
+
+**rubric.txt**
+```text
+{snippet:insert("section-3/step-05/src/main/resources/evaluation/rubric.txt")}
+```
+
+For the Rome sample, Langfuse replaces `\{\{input}}` with the saved trip request, `\{\{output}}` with the generated plan JSON, and `\{\{ground_truth}}` with the requirements in `expected-output`. The rubric asks the judge to check each requirement without penalizing different wording, order, or extra detail. The result is a score with an explanation of any missed requirements.
+
+## Configure the Langfuse evaluator
+
+Starting dev mode copies the YAML samples into a Langfuse dataset and registers the rubric as an evaluator. When the quality test runs a sample, Langfuse receives the completed plan through its trace, applies the rubric, and records a score. `LangfuseEvaluationSetup` prepares the dataset, model connection, and evaluator through the extension's `LangfuseOperations` client.
+
+<mark>Create `src/main/java/com/tripplanner/evaluation/LangfuseEvaluationSetup.java`:</mark>
+
+**LangfuseEvaluationSetup.java**
+```java
+{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/evaluation/LangfuseEvaluationSetup.java")}
+```
+
+At startup, `onStart()` checks whether evaluation setup is enabled. When it is, the class creates the model connection and the `trip-plan-samples` dataset, then registers the rubric as an evaluator named `plan-quality`. Its evaluation rule selects experiment items from that dataset and supplies the request, generated plan, and expected output to the rubric.
+
+The evaluator returns a score between 0 and 1, where 1 means the plan meets every requirement, with a sentence explaining any missed requirements. The test retrieves this score by its `plan-quality` name, so the evaluator and test must use the same name.
+
+The setup reuses existing objects and updates dataset items by sample name, so restarting it against the same Langfuse instance does not add duplicate samples. If a setup call fails, the application logs a warning and continues starting. The quality test needs both the dataset and evaluator, so we'll check those startup messages before running it.
+
+<mark>Add the setup flag to `src/main/resources/application.properties` to enable this initialization in dev mode:</mark>
+
+**application.properties (evaluation setup)**
+```properties
+{snippet:insert("section-3/step-05/src/main/resources/application.properties:24", "26")}
+```
+
+> [!NOTE]
+> **Using a provider other than OpenAI**
+> The judge runs in the Langfuse worker container and calls the model through the LLM connection, so it needs an OpenAI API key even when your planner uses another provider. If your provider has an OpenAI-compatible endpoint, you can point the connection at it instead, either by editing the LLM connection in the Langfuse UI or by setting a base URL in `createLlmConnection()`. For Ollama, the base URL is `http://host.docker.internal:11434/v1`, because `localhost` inside the container is the container itself. If neither works for you, skip the quality run. The offline suite and the composition run work with any provider.
+
+## Check plan structure
+
+Before judging the recommendations, we need to know whether a plan is complete enough to evaluate. A missing itinerary day or invalid cost is a definite error, so Java can catch it without asking a model. We'll first test those checks against plans with known contents. Once they work, we'll test the workflow and then the quality of a live plan.
+
+The supplied evaluation code loads the samples, checks plans, runs the planner, and retrieves scores. Copy it into the working project before running the tests.
+
+<mark>For the hands-on route, copy these paths from `section-3/step-05` to the same paths in your working copy:</mark>
+
+- `src/test/java/com/tripplanner/evaluation/` (the invariant strategy, the dataset loader, the experiment runner, and all the tests)
+- `src/test/resources/evaluation/known-bad.yaml` (plans with deliberate defects)
+- `src/test/resources/application.properties` (test profiles for the offline, composition, and quality runs)
+- `src/main/java/com/tripplanner/agentic/TracingExecutorSetup.java` (keeps one planning run in one trace)
+
+`TripPlanText` converts plans to JSON for evaluation and parses that JSON when the structural checks need to inspect a field.
+
+A plan needs a complete itinerary and a valid cost before we assess its recommendations. `TripPlanInvariantStrategy` checks those fields in Java and implements `EvaluationStrategy<String>` so the evaluation module can run it against each sample.
+
+**TripPlanInvariantStrategy.java (the checks)**
+```java
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanInvariantStrategy.java:26", "71")}
+```
+
+The requested duration comes from the sample's third parameter. The strategy collects every problem it finds instead of stopping at the first one:
+
+- The vehicle must have a type, model, and reasoning, and the plan needs a route overview.
+- The itinerary must have exactly the requested number of days, each with a title, description, and overnight stop.
+- Day numbers must be unique, fall between 1 and the requested duration, and leave no gaps.
+- The total cost must be a plain, non-negative euro amount.
+
+A plan with no problems scores 1, and anything else scores 0 with the list of problems as the reason.
+
+To check that the strategy detects defects, `known-bad.yaml` contains plans with a missing vehicle, a gap in the itinerary, a negative or non-numeric cost, and an empty output. `TripPlanInvariantStrategyTest` checks that each fails for the expected reason and that a complete plan passes.
+
+## Run the offline tests
+
+`TripPlanEvaluationHarnessTest` checks that the harness loads the samples and applies the requested duration to each fixture plan. It also checks that a one-day plan fails a request for a longer trip and that the results can be saved as a JSON report. Maven runs this test alongside the invariant strategy tests by default.
+
+<mark>Run the default test suite from your working copy:</mark>
 
 #### Linux / macOS
 
 ```bash
-./mvnw quarkus:dev
+./mvnw test
 ```
 
 #### Windows
 
 ```cmd
-.\mvnw.cmd quarkus:dev
+.\mvnw.cmd test
 ```
 
-<mark>Open [http://localhost:8080](http://localhost:8080) and generate a trip plan with a future start date. Leave it awaiting approval.</mark>
+These tests tell us whether the structural checks recognize known good and bad plans. If a deliberately broken plan passes, or a valid fixture fails, investigate the checks before relying on their results. They do not tell us whether the agents exchange the right information during a real planning run, which is what we'll test next.
 
-Once the plan is ready, the results page shows the workflow and request identifiers above the approval buttons.
+## Test the workflow with scripted responses
 
-![The results page with workflow and request identifiers above the approval buttons](../../images/section-3-step-04-awaiting-approval.png)
+Now we can test whether the agents pass the right data through the workflow. The composition test uses scripted model responses while the two `@McpClientAgent` subagents call the running Trip Intelligence server. With model responses fixed, a failed assertion points to the workflow or its MCP data rather than a change in the model's wording.
 
-<mark>Note both identifiers and the trip details shown in the browser.</mark> You will compare them with the restored trip after restarting.
+`TripPlannerCompositionLiveIT` has two tests:
 
-> [!WARNING]
-> **Before restarting**
-> <mark>Restart only after the trip reports `awaiting_approval`, before submitting its decision. Keep the workflow definition and configuration unchanged, and don't submit trips from other clients until the restart checks are done.</mark> Stopping during planning can leave an interrupted `planning` record that blocks new requests until the disposable database is reset. The latest-trip lookup covers the whole application, so another client's trip would take this one's place.
+- The first plans a Rome trip, checks that the weather and points of interest from the MCP server reached the itinerary planner's prompt, and runs the invariant strategy on the saved output.
+- The second plans two trips in a row and checks that each plan keeps its own request's destination.
 
-### Resuming a persisted workflow
+The test's `mcp` profile disables Langfuse because these assertions use the plan and the captured prompts. Before each test, it probes the MCP server on port 8085 and skips if the server isn't running the sunny fixture.
 
-<mark>Stop the application with Ctrl-C.</mark>
-
-<mark>Start it again:</mark>
+<mark>With `section-3/step-04-mcp-server` running on port 8085, run the composition IT from your working copy:</mark>
 
 #### Linux / macOS
 
 ```bash
-./mvnw quarkus:dev
+./mvnw -Pevals -Dit.test=TripPlannerCompositionLiveIT -Dquarkus.http.test-port=0 verify
 ```
 
 #### Windows
 
 ```cmd
-.\mvnw.cmd quarkus:dev
+.\mvnw.cmd -Pevals -Dit.test=TripPlannerCompositionLiveIT -Dquarkus.http.test-port=0 verify
 ```
 
-<mark>Refresh the browser before submitting a decision.</mark> The same pending plan and trip details should appear with the identifiers you noted before the restart. Compare them with [the latest-trip response](http://localhost:8080/trip/plan/latest) to confirm that the saved request and plan are available through the API too.
+## Evaluating recommendation quality
 
-Now inspect how the application restored that pending trip. <mark>Check the startup log for `Restoring workflow instance:` and find your trip's identifier at `waitApproval`. Check that no new planning call appears in the log.</mark> The workflow resumes at its approval wait with the plan generated before the restart.
+The composition test confirms that the workflow connects its parts, but scripted replies cannot tell us whether the configured model recommends suitable activities. The quality test generates a new plan for the Rome sample, checks its structure, and asks Langfuse to assess its recommendations against the saved requirements.
 
-![Example startup log restoring pending workflow instances at waitApproval](../../images/section-3-step-05-restore-log.png)
+Before planning, the test checks that the MCP server is running the sunny fixture and that the `trip-plan-samples` dataset exists in Langfuse. If the dataset is missing, the test fails and tells you to start dev mode first, since dev mode is what creates it. The test then loads the `rome-family-three-days` item from the dataset and passes it to a small helper bean that runs the planner:
 
-<mark>Open the Quarkus Dev UI at [http://localhost:8080/q/dev](http://localhost:8080/q/dev) and select **Database view** on the Agroal card. Inspect the `workflowinstanceentity` and `trip_plan_status` tables.</mark> The first holds the saved workflow instance. The second holds the original request and plan with status `awaiting_approval`. Both should have the workflow identifier shown in the browser.
+**TripPlanQualityEvaluationLiveIT.java (running the dataset item)**
+```java
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java:49", "56")}
+```
 
-![The Agroal Database view with the trip_plan_status row, showing the workflow identifier, request identifier, and awaiting_approval status](../../images/section-3-step-05-database-view.png)
+The runner records the planning calls in a trace and returns the plan together with its trace id. The test checks the plan's structure before waiting for the judge's score:
 
-<mark>Click **Approve Trip** and wait for the page to report `confirmed`.</mark> The restored workflow completes the simulated booking with the same identifiers and plan from before the restart.
+**TripPlanQualityEvaluationLiveIT.java (waiting for the score)**
+```java
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java:63", "72")}
+```
 
-<mark>Check `trip_plan_status` again in the Dev UI.</mark> Its row should now have status `confirmed` and a booking confirmation in the JSON `confirmation` field, while `request`, `plan`, and `accepteddecision` remain available.
+Langfuse evaluates the plan asynchronously in its worker container, so the test polls for the trace's `plan-quality` score for up to 90 seconds. It passes when the structural checks succeed, the score is at least 0.7, and the judge has supplied a reason.
 
-<mark>Stop and start the application once more, then refresh the browser without generating a new trip.</mark> The same confirmed trip, reviewed plan, and simulated booking reference should return. The final outcome survives a restart as well as the approval wait.
+The test's `evals` profile connects to the Langfuse instance started by dev mode, where the dataset and evaluator have been created. It uses the Dev Services credentials and disables the generic OTLP exporter because the Langfuse extension exports the traces itself.
 
-### Keeping a rejected trip after restart
+**src/test/resources/application.properties (quality evaluation profile)**
+```properties
+{snippet:insert("section-3/step-05/src/test/resources/application.properties:30", "33")}
+```
 
-<mark>Click **Plan Another Trip**, generate a new plan, and note its identifiers. Click **Reject Trip**, wait for the page to report `rejected`, then refresh it.</mark> The rejected banner and reviewed plan should remain visible.
+Keep dev mode running while you evaluate plans and inspect their traces. The test is skipped unless you pass its Langfuse URL through `quarkus.langfuse.base-url`.
 
-<mark>Stop and start the application again, then refresh the page and inspect `/trip/plan/latest`.</mark> The same request and workflow identifiers should return with `status: "rejected"`, the original request, and the reviewed plan. `confirmation` stays null, and the database row still holds the accepted rejection, so the trip stays rejected and its events end with `com.tripplanner.trip.rejected`.
+<mark>Start dev mode in your working project with `./mvnw quarkus:dev` (`.\mvnw.cmd quarkus:dev` on Windows), with `OPENAI_API_KEY` set, and keep `section-3/step-04-mcp-server` running. Open the Dev UI at [http://localhost:8080/q/dev-ui](http://localhost:8080/q/dev-ui), go to **Dev Services**, and copy the `quarkus.langfuse.base-url` value from the Langfuse entry.</mark>
 
-<details class="warning">
-<summary>The pending trip did not come back</summary>
+![The Dev UI Dev Services page showing the Langfuse container with its injected configuration: API endpoint, host, port, UI URL, login credentials, and API keys](../../images/section-3-step-07-devui-dev-services.png)
 
-<mark>Check that container reuse was enabled before the first run and that the same PostgreSQL container is still available. Confirm that dev mode uses `%dev.quarkus.hibernate-orm.schema-management.strategy=update`. The pending workflow checkpoint and trip row should still exist after the restart. If the rows remain but the restore log is missing, check the Flow debug log for startup errors.</mark>
+The same page lists the Langfuse login, `quarkus@quarkus.io` with the password `quarkuslangfuse`. The Extensions page also has a Quarkus Langfuse card with a direct link to the Langfuse UI.
 
-</details>
+<mark>Check the dev mode log for the `Langfuse evaluation setup` messages before running the test.</mark> Each completed setup operation logs a ready message. If the log reports a warning, resolve the reported setup failure before continuing.
 
+<mark>In a second terminal, run the quality IT from your working copy, using the URL you copied:</mark>
+
+#### Linux / macOS
+
+```bash
+./mvnw -Pevals -Dit.test=TripPlanQualityEvaluationLiveIT -Dquarkus.http.test-port=0 \
+    -Dquarkus.langfuse.base-url=http://localhost:<port> verify
+```
+
+#### Windows
+
+```cmd
+.\mvnw.cmd -Pevals -Dit.test=TripPlanQualityEvaluationLiveIT -Dquarkus.http.test-port=0 -Dquarkus.langfuse.base-url=http://localhost:<port> verify
+```
 
 <details class="info">
-<summary>Trying restoration without a full shutdown</summary>
+<summary>Complete quality IT</summary>
 
-<mark>Press `s` in the dev mode terminal to force a runtime restart without stopping the process.</mark> This keeps the Dev Services container running and lets you try workflow restoration without container reuse. The full shutdown-and-restart check above is the one that also shows container reuse working.
+**TripPlanQualityEvaluationLiveIT.java**
+```java
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java")}
+```
 
 </details>
 
 
-### Removing the reused PostgreSQL container
+## Inspect the score and the planning trace
 
-Because we enabled reuse, the database container remains available after the application stops. <mark>When you no longer need the saved trips, stop the application and identify the workshop's PostgreSQL container before removing it with the commands below.</mark> Removing it also deletes the data used in this exercise.
+A passing test tells us that the plan met the structural checks and scored at least 0.7. To understand which requirements affected the score, we need to read the judge's explanation alongside the plan.
 
-```bash
-docker ps | grep postgres
-docker rm -f <container-id>
+<mark>Open Langfuse from the Quarkus Langfuse card, log in, and go to **Tracing**. Open the `trip-plan-evaluation` trace, select its root span in the tree, and select the **Scores** tab.</mark>
+
+![The trip-plan-evaluation trace in Langfuse with the full agent tree, from the MCP weather and points-of-interest calls through the vehicle, itinerary, evaluator, and cost agents, and a plan-quality score of 0.85 on the root span with the judge's reasoning](../../images/section-3-step-07-langfuse-score.png)
+
+Read the `plan-quality` score and its explanation first. Compare any missed requirement with the saved sample and the generated plan before deciding whether the planner needs a change. A low score can also reflect a mistaken judgment, so the explanation matters as much as the number.
+
+The trace shows the calls that produced the plan. The MCP weather and points-of-interest calls feed the vehicle advisor and itinerary planner, the evaluators and any vehicle revision follow, and then the cost estimator calls its pricing tool. The header shows latency, cost, and token counts for the run. The score is on the root span, where the experiment records the completed plan.
+
+<mark>Open the score's comment and find any requirement the judge says was missed.</mark> Check the plan against that requirement. If the plan is wrong, inspect the relevant agent's prompt and response. For a recommendation that depends on weather or points of interest, check the MCP tool result as well. If the explanation misreads the plan, review the rubric before treating the score as evidence of a regression.
+
+### Keep parallel calls in one trace
+
+The vehicle and itinerary research run in parallel. By default, the executor used for those branches does not carry the current OpenTelemetry context to the new threads, so one planning run would appear as several unrelated traces. The `TracingExecutorSetup` copied earlier wraps that executor and carries the context into each branch.
+
+**TracingExecutorSetup.java**
+```java
+{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/TracingExecutorSetup.java:20", "31")}
 ```
 
-<mark>Use the equivalent commands if you run Podman:</mark>
+At startup, `Context.taskWrapping()` wraps the Quarkus managed executor that LangChain4j uses for parallel branches. Their agent calls then appear under the same planning trace you just inspected.
 
-```bash
-podman ps | grep postgres
-podman rm -f <container-id>
+<details class="info">
+<summary>How the trace becomes a dataset experiment</summary>
+
+The experiment name is `step-05-` followed by the current time, so each run of the IT shows up as a separate run of the dataset in Langfuse. The helper bean runs the planner inside a root span:
+
+**TripPlanExperimentRunner.java**
+```java
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanExperimentRunner.java:34", "55")}
 ```
+
+`@WithSpan("trip-plan-evaluation")` opens a span for the whole planning run, so every agent, guardrail, and MCP call is recorded beneath it. The attributes on that span turn the trace into an experiment item:
+
+- `langfuse.experiment.dataset.id` and `langfuse.experiment.item.id` tie the trace to the dataset item it came from.
+- `langfuse.experiment.id` and `langfuse.experiment.name` both get the experiment name, which groups the trace with the other items of the same run.
+- `langfuse.experiment.item.root_observation_id` is the span's own id, which tells Langfuse where the result of the run is.
+- `langfuse.experiment.item.expected_output` carries the sample's expected output, which the judge reads as `\{\{ground_truth}}`.
+- `langfuse.observation.input` and `langfuse.observation.output` hold the trip request and the rendered plan, which become `\{\{input}}` and `\{\{output}}`.
+- `langfuse.trace.tags` tags the trace with `evaluation`, and the two `langfuse.trace.metadata.*` attributes record the sample id and the planner's model name, so you can filter traces by them when you run the IT several times.
+
+</details>
+
+
+## Compare plans after a change
+
+To compare results, we need a second evaluation of the same request. <mark>Change a planner prompt or skill, then rerun the quality test with dev mode still running.</mark> Keep the sample requirements and rubric unchanged so both plans are assessed against the same criteria.
+
+<mark>Go to **Datasets**, open `trip-plan-samples`, and select the **Experiments** tab. Select two runs and click **Compare**.</mark>
+
+![Two experiment runs of the trip-plan-samples dataset compared in Langfuse, with plan-quality scores of 0.85 and 0.80 for the rome-family-three-days item, the difference between them, the item's input, and its expected output](../../images/section-3-step-07-langfuse-dataset-runs.png)
+
+Each quality test adds an experiment for the `rome-family-three-days` item. The comparison shows both generated plans and their scores beside the request and expected output. <mark>Open the speech-bubble icon next to each score to read the judge's reasoning.</mark> Compare the explanations with the plans to see whether the change addressed the requirement you were interested in. A single pair of runs is only a starting point because both generation and judging can vary between runs.
+
+### Adjust the rubric
+
+If the judge repeatedly misinterprets a requirement, try making the rubric more specific. <mark>Open **Evaluators** and select **plan-quality**.</mark>
+
+The evaluator's prompt contains the rubric from `rubric.txt`. You can edit it here and rerun the quality test to inspect the judge's explanation with the revised instructions. Changing the rubric also changes the basis for the score, so treat this as an adjustment to the evaluation itself.
+
+<mark>Copy any rubric changes you want to keep into `src/main/resources/evaluation/rubric.txt`.</mark> Dev Services removes the Langfuse containers when dev mode stops, and the next start recreates the evaluator from that file.
+
+### Inspect model costs and latency
+
+<mark>Open the project dashboard to inspect model costs and timing across the recorded runs.</mark> The trace names identify the agents and tools, which helps locate the calls responsible for a slow or expensive plan.
+
+![The Langfuse project dashboard showing 8 traces, model costs, and per-agent trace names including getWeatherForecast, getPointsOfInterest, and the AI service agents](../../images/section-3-step-07-langfuse-dashboard.png)
+
+<mark>Scroll down to the latency charts and hover over a trace name.</mark> The tooltip shows the agent class and method so you can locate the corresponding code.
+
+![The Langfuse dashboard latencies view with per-trace, per-generation, and per-observation timing percentiles](../../images/section-3-step-07-langfuse-latencies.png)
+
+## Further reading
+
+Eric Deandrea's [non-deterministic-no-problem](https://github.com/edeandrea/non-deterministic-no-problem) project uses the same Quarkus Langfuse extension and goes further than this step. It detects drift in a running application with a guardrail and scores whole sessions as well as single traces. The Langfuse documentation on [running experiments through OpenTelemetry](https://langfuse.com/integrations/native/opentelemetry/experiments) describes the `langfuse.experiment.*` attributes the quality run sets.
 
 ## What's next?
 
-The customer can now come back to a pending trip even after the application restarts. The planner still only knows what the language model remembers about each destination, though. In Step 06, we'll connect it to an MCP server with weather forecasts and points of interest, so nobody gets sent on a sunny beach week in the middle of a thunderstorm.
+We can now test and evaluate the planning pipeline whenever a prompt, skill, or model changes, yet every trip still finishes inside one synchronous HTTP request with no pause for customer approval. In Step 06, we'll wrap this verified pipeline in an event-driven Quarkus Flow workflow backed by Kafka so the customer can take their time reviewing a plan before approving or rejecting the booking.
 
-[Continue to Step 06 - MCP Integration with Non-AI Agents](../step-06/)
+[Continue to Step 06 - Event-Driven Agentic Workflows with Quarkus Flow](../step-06/)

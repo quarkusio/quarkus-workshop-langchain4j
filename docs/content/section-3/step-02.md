@@ -143,7 +143,7 @@ The next step is to create a guardrail for the vehicle selection agent. The guar
 > **Deterministic validation limitations**
 > As you can see, we added a simple set of strings for the small vehicles and luxury brands. It's very possible that the LLM
 > suggests a luxury vehicle that is not in this list, or a small vehicle that is described in a different way and our guardrail
-> would not catch the issue. In Step 7 we will introduce evaluation guardrail patterns that involve a different AI model to 
+> would not catch the issue. In Step 05 we will introduce evaluation guardrail patterns that involve a different AI model to 
 > evaluate the response from the main model.
 > 
 
@@ -412,7 +412,7 @@ The model may already produce output that passes these rules. <mark>Run the fixe
 <details class="warning">
 <summary>An unsuitable response was accepted</summary>
 
-<mark>Compare the original response with the fields and keywords checked by the guardrail, and look for `SKIP` lines in the log.</mark> Both guardrails log `SKIP` and let the response through when they can't check it, for example on blank text or unparseable JSON. The itinerary scan ignores titles, and the keyword lists don't cover every small or expensive vehicle. Step 07 replaces the luxury-brand list with an LLM judge.
+<mark>Compare the original response with the fields and keywords checked by the guardrail, and look for `SKIP` lines in the log.</mark> Both guardrails log `SKIP` and let the response through when they can't check it, for example on blank text or unparseable JSON. The itinerary scan ignores titles, and the keyword lists don't cover every small or expensive vehicle. Step 05 replaces the luxury-brand list with an LLM judge.
 
 </details>
 

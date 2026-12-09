@@ -343,9 +343,9 @@ The supplied tests verify the voting aggregation, pipeline assembly, and end-to-
 
 ## What's next?
 
-The planner now has a panel of evaluators that vote on every vehicle and a reviser that keeps trying until they're happy. In Step 04, we'll wrap the planning pipeline in an event-driven Quarkus Flow workflow, so the customer can take their time before approving or rejecting a trip.
+The planner now has a panel of evaluators that vote on every vehicle and a reviser that keeps trying until they're happy. Every recommendation still relies on what the language model already knows about a destination, though. In Step 04, we'll connect the planner to a remote MCP server for weather forecasts and local points of interest before the research agents run.
 
-[Continue to Step 04 - Event-Driven Agentic Workflows with Quarkus Flow](../step-04/)
+[Continue to Step 04 - MCP Integration with Non-AI Agents](../step-04/)
 
 ## Troubleshooting
 

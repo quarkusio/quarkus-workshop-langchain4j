@@ -48,7 +48,7 @@ public class RoqSiteTest {
     @Test
     public void lineRangeSnippetsAreIncluded() {
         // extracted from TripPlanStore.java lines 3-39
-        when().get("/section-3/step-05/").then().statusCode(200)
+        when().get("/section-3/step-07/").then().statusCode(200)
                 .body(containsString("import java.time.Duration;"));
     }
 

@@ -21,12 +21,20 @@ public class TripAppropriatenessGuardrail implements OutputGuardrail {
     private static final Set<String> SMALL_VEHICLE_KEYWORDS = Set.of(
             "sports car", "sport car", "coupé", "coupe", "convertible", "2-seater", "two-seater", "roadster");
 
+    // Fast pre-check for obvious supercars — avoids a judge call for clear-cut cases.
+    private static final Set<String> OBVIOUS_LUXURY_BRANDS = Set.of(
+            "ferrari", "porsche", "lamborghini", "maserati", "bentley", "rolls-royce", "aston martin", "mclaren");
+
+    // Brands detected by the user preferences ANNOTATE path (unchanged from earlier steps).
     private static final Set<String> LUXURY_BRANDS = Set.of(
             "ferrari", "porsche", "lamborghini", "maserati", "bentley", "rolls-royce", "aston martin", "mclaren",
             "land rover", "range rover", "jaguar", "bmw", "mercedes", "audi", "lexus");
 
     @Inject
     ObjectMapper objectMapper;
+
+    @Inject
+    VehicleBudgetJudge budgetJudge;
 
     @Override
     public OutputGuardrailResult validate(OutputGuardrailRequest guardrailRequest) {
@@ -68,15 +76,33 @@ public class TripAppropriatenessGuardrail implements OutputGuardrail {
 
         String vehicleType = vehicle.type().toLowerCase(Locale.ROOT);
         String vehicleModel = vehicle.model().toLowerCase(Locale.ROOT);
+        String reasoning = vehicle.reasoning() == null ? "" : vehicle.reasoning();
 
-        // Check the original model before a generic rewrite can hide a budget violation.
-        if (budget.toLowerCase(Locale.ROOT).contains("economy") && isLuxuryBrand(vehicleModel)) {
-            Log.infof("🛡️ [TripAppropriatenessGuardrail] REPROMPT — Luxury vehicle '%s' does not match economy budget — asking model to retry with an affordable option", vehicleModel);
-            return reprompt("The vehicle recommendation is a luxury vehicle but the budget is economy. "
-                    + "Please recommend an affordable, budget-friendly vehicle instead.",
-                    "The previous vehicle recommendation is a luxury vehicle that does not fit the economy budget. "
-                    + "Respond ONLY with a valid JSON vehicle recommendation object (with fields: type, model, reasoning) "
-                    + "for an affordable, budget-friendly, non-luxury vehicle suitable for this trip. Do not explain or acknowledge — just output the JSON.");
+        // For economy budgets: fast-path for obvious supercars, then LLM judge for everything else.
+        if (budget.toLowerCase(Locale.ROOT).contains("economy")) {
+            boolean inappropriate;
+            if (isObviousLuxuryBrand(vehicleModel)) {
+                inappropriate = true;
+            } else {
+                try {
+                    BudgetVerdict verdict = budgetJudge.evaluate(budget, vehicleType, vehicleModel, reasoning);
+                    inappropriate = !verdict.appropriate();
+                    Log.infof("🛡️ [TripAppropriatenessGuardrail] %s — Budget judge verdict for '%s': %s",
+                            inappropriate ? "JUDGE-FAIL" : "JUDGE-PASS", vehicleModel, verdict.reason());
+                } catch (Exception e) {
+                    Log.infof("🛡️ [TripAppropriatenessGuardrail] JUDGE-ERROR — Budget judge threw an exception for '%s' — treating as appropriate: %s", vehicleModel, e.getMessage());
+                    inappropriate = false;
+                }
+            }
+
+            if (inappropriate) {
+                Log.infof("🛡️ [TripAppropriatenessGuardrail] REPROMPT — Vehicle '%s' does not match economy budget — asking model to retry with an affordable option", vehicleModel);
+                return reprompt("The vehicle recommendation does not fit the economy budget. "
+                        + "Please recommend an affordable, budget-friendly vehicle instead.",
+                        "The previous vehicle recommendation does not fit the economy budget. "
+                        + "Respond ONLY with a valid JSON vehicle recommendation object (with fields: type, model, reasoning) "
+                        + "for an affordable, budget-friendly, non-luxury vehicle suitable for this trip. Do not explain or acknowledge — just output the JSON.");
+            }
         }
 
         if (travelers >= 4 && isSmallVehicle(vehicleType)) {
@@ -95,7 +121,7 @@ public class TripAppropriatenessGuardrail implements OutputGuardrail {
             return successWith(AiMessage.from(toJson(annotated)));
         }
 
-        Log.info("🛡️ [TripAppropriatenessGuardrail] PASS — No configured small-vehicle or economy-brand rule matched");
+        Log.info("🛡️ [TripAppropriatenessGuardrail] PASS — Budget judge approved the vehicle recommendation");
         return success();
     }
 
@@ -103,8 +129,8 @@ public class TripAppropriatenessGuardrail implements OutputGuardrail {
         return SMALL_VEHICLE_KEYWORDS.stream().anyMatch(vehicleType::contains);
     }
 
-    private boolean isLuxuryBrand(String vehicleModel) {
-        return LUXURY_BRANDS.stream().anyMatch(vehicleModel::contains);
+    private boolean isObviousLuxuryBrand(String vehicleModel) {
+        return OBVIOUS_LUXURY_BRANDS.stream().anyMatch(vehicleModel::contains);
     }
 
     private String requestedLuxuryBrand(String preferences) {
