@@ -14,7 +14,7 @@ Use Java 21 or newer, Docker or Podman, and a real `OPENAI_API_KEY`. Start the c
 
 Open http://localhost:8080 and http://localhost:8080/q/dev. Never run `clean` while dev mode is running.
 
-The dev profile uses schema `update` and Flow auto-restore is enabled. Restart with the same database and unchanged workflow definition to resume persisted approval waits. Langfuse Dev Services (covered in Step 05) stays off by default in `%dev.` so container reuse applies cleanly to PostgreSQL and Kafka.
+The dev profile uses schema `update` and Flow auto-restore is enabled. Restart with the same database and unchanged workflow definition to resume persisted approval waits. As in Step 06, the Langfuse and OpenTelemetry tracing extensions from Step 05 are omitted here so dev mode and container reuse only manage PostgreSQL and Kafka.
 
 ## Tests
 

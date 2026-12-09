@@ -19,7 +19,7 @@ Then start the trip planner:
 ./mvnw quarkus:dev
 ```
 
-On Windows, use `mvnw.cmd quarkus:dev`. Open http://localhost:8080 and http://localhost:8080/q/dev for the application and Dev UI. Langfuse Dev Services (covered in Step 05) is disabled by default in `%dev.` so dev mode only starts Kafka here.
+On Windows, use `mvnw.cmd quarkus:dev`. Open http://localhost:8080 and http://localhost:8080/q/dev for the application and Dev UI. This step keeps the runtime `VehicleBudgetJudge` guardrail from Step 05 and omits the Langfuse and OpenTelemetry tracing extensions so dev mode only starts Kafka here.
 
 The store and waiting workflows are in memory. Refreshing the browser while the application remains running restores the latest trip with its original request and identifier. Application restarts lose both; Step 07 adds PostgreSQL persistence.
 

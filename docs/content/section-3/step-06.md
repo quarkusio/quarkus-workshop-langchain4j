@@ -36,11 +36,11 @@ This chapter starts from the completed Step 06 project instead of your Step 05 w
 
 > [!NOTE]
 > **Container Runtime and MCP Server Needed**
-> Kafka runs through [Dev Services](https://quarkus.io/guides/dev-services), so Docker or Podman must be running for this and the next chapter (check the [requirements page](../../requirements/) for installation instructions). Keep the companion `section-3/step-04-mcp-server` running on port 8085 as well so destination lookups succeed during planning. Langfuse Dev Services from Step 05 is disabled by default in `%dev.` so dev mode only starts Kafka here, and you can re-enable it in `application.properties` if you want traces in Langfuse too.
+> Kafka runs through [Dev Services](https://quarkus.io/guides/dev-services), so Docker or Podman must be running for this and the next chapter (check the [requirements page](../../requirements/) for installation instructions). Keep the companion `section-3/step-04-mcp-server` running on port 8085 as well so destination lookups succeed during planning. Steps 06 and 07 keep the runtime `VehicleBudgetJudge` guardrail from Step 05, while omitting the Langfuse and OpenTelemetry tracing dependencies so dev mode stays focused on Kafka and PostgreSQL without launching the Langfuse container stack.
 
 <mark>Copy `section-3/step-06` to a working directory outside the step folders and open that copy in your IDE.</mark> All paths and commands below refer to this working copy.
 
-The agents, MCP destination intelligence, guardrails, skills, and browser page are the same as in Step 05. What has changed in this step is how a request reaches that pipeline and how its result gets back to the customer:
+The agents, MCP destination intelligence, guardrails (including the budget judge), skills, and browser page are the same as in Step 05. What has changed in this step is how a request reaches that pipeline and how its result gets back to the customer:
 
 ```mermaid
 flowchart LR
@@ -62,19 +62,19 @@ To enable Quarkus Flow, its messaging and LangChain4j integrations, and the Kafk
 
 **pom.xml (Flow BOM)**
 ```xml
-{snippet:insert("section-3/step-06/pom.xml:39", "45")}
+{snippet:insert("section-3/step-06/pom.xml:38", "44")}
 ```
 
 **pom.xml (Flow and Kafka dependencies)**
 ```xml
-{snippet:insert("section-3/step-06/pom.xml:99", "114")}
+{snippet:insert("section-3/step-06/pom.xml:85", "100")}
 ```
 
 Next, `application.properties` configures Quarkus Flow to use Kafka, names the topics for sending and receiving Flow messages, and sets the message serializers.
 
 **application.properties (Flow and messaging)**
 ```properties
-{snippet:insert("section-3/step-06/src/main/resources/application.properties:41", "64")}
+{snippet:insert("section-3/step-06/src/main/resources/application.properties:33", "56")}
 ```
 
 The application sends requests and decisions through `flow-in-producer` to the `flow-in` topic, where Flow reads them. Plans and final outcomes travel back through `flow-out` to the application's `flow-out-consumer`, which records them for the browser.
