@@ -47,6 +47,13 @@ public class RoqSiteTest {
 
     @Test
     public void lineRangeSnippetsAreIncluded() {
+        // extracted from step-05 pom.xml and application.properties
+        when().get("/section-3/step-05/").then().statusCode(200)
+                .body(containsString("quarkus-langchain4j-testing-evaluation-junit5"))
+                .body(containsString("quarkus-langfuse"))
+                .body(containsString("quarkus.langchain4j.openai.judgeModel.chat-model.model-name=gpt-5.4-nano"))
+                .body(containsString("%dev.quarkus.observability.enabled=false"))
+                .body(containsString("%evals.quarkus.langfuse.public-key=quarkus"));
         // extracted from step-06 pom.xml and application.properties
         when().get("/section-3/step-06/").then().statusCode(200)
                 .body(containsString("quarkus-flow-bom"))

@@ -54,12 +54,16 @@ public class LangfuseEvaluationSetup {
     // Langfuse names each score after the evaluator that produced it.
     static final String SCORE = "plan-quality";
     static final String PROVIDER = "openai";
+    static final String DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 
     @ConfigProperty(name = "trip.evaluation.langfuse-setup.enabled", defaultValue = "false")
     boolean enabled;
 
-    @ConfigProperty(name = "quarkus.langchain4j.openai.api-key")
+    @ConfigProperty(name = "quarkus.langchain4j.openai.judgeModel.api-key")
     String openAiKey;
+
+    @ConfigProperty(name = "quarkus.langchain4j.openai.judgeModel.base-url", defaultValue = DEFAULT_OPENAI_BASE_URL)
+    String openAiBaseUrl;
 
     @ConfigProperty(name = "quarkus.langchain4j.openai.judgeModel.chat-model.model-name")
     String judgeModel;
@@ -81,12 +85,17 @@ public class LangfuseEvaluationSetup {
     }
 
     String createLlmConnection() {
-        return langfuse.llmConnections().upsert(UpsertLlmConnectionRequest.builder()
+        var request = UpsertLlmConnectionRequest.builder()
                 .provider(PROVIDER)
                 .adapter(LlmAdapter.OPENAI)
                 .secretKey(openAiKey)
                 .customModels(List.of(judgeModel))
-                .build()).getId();
+                .withDefaultModels(true);
+        String normalizedBaseUrl = openAiBaseUrl == null ? "" : openAiBaseUrl.replaceAll("/+$", "");
+        if (!normalizedBaseUrl.isBlank() && !DEFAULT_OPENAI_BASE_URL.equals(normalizedBaseUrl)) {
+            request.baseURL(normalizedBaseUrl);
+        }
+        return langfuse.llmConnections().upsert(request.build()).getId();
     }
 
     String createScoreConfig() {

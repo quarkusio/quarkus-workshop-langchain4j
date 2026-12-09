@@ -46,6 +46,6 @@ Take the base URL from the Langfuse entry on the Dev UI Dev Services page. Each 
 ## Guides
 
 - [LangChain4j Quarkus testing](https://docs.quarkiverse.io/quarkus-langchain4j/dev/testing.html)
-- [Langfuse Quarkus integration](https://docs.quarkiverse.io/quarkus-langfuse/dev/index.html)
+- [Langfuse Quarkus integration](https://docs.quarkiverse.io/quarkus-ai-telemetry/dev/langfuse/)
 - [Langfuse experiments via OpenTelemetry](https://langfuse.com/integrations/native/opentelemetry/experiments)
 - [non-deterministic-no-problem](https://github.com/edeandrea/non-deterministic-no-problem)
