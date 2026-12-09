@@ -254,8 +254,8 @@ The sequence now runs: parallel research → voting evaluation loop → cost est
 {snippet:insert("section-3/step-03/src/main/resources/application.properties")}
 ```
 
-- The base model stays `gpt-4o`, which every other agent keeps using.
-- The `enhancedModel` is configured as a separate named model using `gpt-4.1`. The `@ModelName("enhancedModel")` qualifier in `DynamicModelSelector` resolves to this configuration.
+- The base model stays `gpt-5.4-mini`, which every other agent keeps using.
+- The `enhancedModel` is configured as a separate named model using `gpt-5.4`. The `@ModelName("enhancedModel")` qualifier in `DynamicModelSelector` resolves to this configuration.
 - Both models share the same `OPENAI_API_KEY`. The enhanced model has its own temperature and timeout settings.
 
 ## Testing the voting loop
