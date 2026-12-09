@@ -11,7 +11,7 @@ In this step we'll attach output guardrails to the vehicle and itinerary agents 
 
 ## Per-agent output guardrails
 
-The [input guardrails from Section 1](../../section-1/step-09/) checked the customer's message before it reached the model. **Output guardrails** run *after* an agent has finished its model and tool interactions, allowing the application to inspect the response before accepting it and potentially calling a next agent with incorrect information, or returning the result to the end user.
+Input guardrails inspect a user's prompt before it reaches the model (see [Section 1 Step 09](../../section-1/step-09/) if you want an example of prompt-injection filtering). Output guardrails run after an agent has finished its model and tool interactions, allowing the application to inspect the response before accepting it and passing it to the next agent or returning it to the end user.
 
 For our scenario, we need to check the recommendations the parallel itinerary and vehicle selection agents produce before the cost estimator uses them. An **itinerary guardrail** will look for a missing or empty itinerary and a short list of dangerous-area phrases, while a **vehicle guardrail** will compare the recommendation with the customer's request.
 
@@ -182,9 +182,7 @@ The mapper searches the exception's causes for a `GuardrailException`, returning
 
 ## Calculating rental prices with a tool
 
-The cost estimator needs a calculator that multiplies a daily rental rate (in this case in EUR) by the requested number of days.
-We need to create a tool for this, and then add a `@ToolInputGuardrails()` annotation to handle the
- input validation before the tool gets called.
+Rather than letting a language model do arithmetic in its head, Quarkus LangChain4j lets you expose a Java method with `@Tool` on a CDI bean so the model can request its execution with structured arguments, and attach that bean to an agent with `@ToolBox`. For the cost estimator, we'll create a calculator tool that multiplies Miles of Smiles' daily EUR rental rate by the requested number of days, and pair it with `@ToolInputGuardrails` to validate the arguments before the method runs.
 
 <mark>Create `src/main/java/com/tripplanner/agentic/tools/RentalPricingTool.java`:</mark>
 

@@ -5,54 +5,9 @@ content-toc: true
 ---
 # Step 01 - Agent Skills and Discovery
 
-## Welcome to Section 3: Enterprise Agentic Patterns
+The baseline agents you explored in Step 00 rely on general road-trip instructions baked into their `@UserMessage` prompts, so there is no separate travel guidance for family holidays, mountain adventures, or business travel yet. Putting rules for every kind of trip into one giant prompt would send irrelevant instructions on every call and force a code change whenever Miles of Smiles updates its travel advice.
 
-In section 2, we focused on the various ways you can **orchestrate and implement agents** into a full-blow agentic system. 
-In this section, we're going to continue our deep dive into agentic AI and explore **additional capabilities** you will 
-likely need in order to build an **enterprise-grade** agentic system. 
-
-> [!NOTE]
-> If you're not familiar with how to implement and orchestrate agents, feel free to visit [section 2](../../section-2/step-01/) first.
-
-## A new scenario
-
-Miles of Smiles, the fictitious car rental company we've been following throughout this workshop, has decided they want 
-a Customer Trip Planner app. 
-This trip planner should help customers build out a trip based on their destination, trip duration and trip style 
-as well as personal preferences for the trip. 
-Based on those criteria, the trip planner then returns a recommended itinerary with activities and sights to see, 
-and it will also recommend an appropriate rental vehicle as well as a cost estimate.
-
-```mermaid
-flowchart LR
-    Family[Family vacation\nItalian Riviera] --> Planner[Trip planner]
-    Adventure[Adventure trip\nSwiss Alps] --> Planner
-    Business[Business travel\nmeetings + leisure] --> Planner
-    Planner --> Vehicle[Vehicle]
-    Planner --> Route[Route & itinerary]
-    Planner --> Costs[Cost estimate]
-```
-
-## What are we building?
-
-To keep the focus on the new concepts of this step, the workshop provides starter code with all the UI components already built for the trip planner form. 
-
-![Trip planner form with destination, dates, travelers, trip type, budget, and preferences](../../images/section-3-trip-form.png)
-
-This starter code also has an existing set of agents to plan a basic trip. When the customer creates a trip, the top level trip planner agent will call 2 agents in parallel to recommend a vehicle, and plan an itinerary. Based on that data, a cost estimator agent will come up with an estimate, and finally the trip plan will be assembled and sent back to the UI.
-
-```mermaid
-flowchart TD
-    Request[Customer's trip request] --> Vehicle[Recommend a vehicle]
-    Request --> Itinerary[Plan the itinerary]
-    Vehicle --> Costs[Estimate costs]
-    Itinerary --> Costs
-    Costs --> Plan[Assemble the trip plan]
-```
-
-These existing agents rely on **general instructions baked into their prompts** so there is no separate guidance for family holidays, adventure trips, or business travel yet.
-
-In this step, we're going to add **skills**. Skills are essentially instructions in a Markdown file that agents can request at runtime through a built-in `activate_skill` tool. Whereas fixed prompts go to the model on every request, q skill's full content is only sent if the agent activates it.
+In this step, we'll add skills. Skills are instructions stored in Markdown files that agents can request at runtime through a built-in `activate_skill` tool. Whereas fixed prompts go to the model on every request, a skill's full content is only sent if the agent activates it.
 
 ```mermaid
 flowchart TD
@@ -70,24 +25,18 @@ flowchart TD
     Agent --> Result[Tailored recommendation]
 ```
 
-Keeping specific skills, like travel expertise, outside the fixed prompts lets Miles of Smiles update its advice without rewriting the agents and only load specific guidance if the model deems it useful to its response.
+Keeping travel expertise outside the fixed prompts lets Miles of Smiles update its advice without rewriting the Java agents, and only loads specific guidance when the model needs it for the current request.
 
 
 ## Preparing a working copy
 
-> [!NOTE]
-> **Build it hands-on or follow along**
-> You have the option to build the new features hands-on by working from the starter code, or if you prefer to just follow along, you can go directly to the completed step 01 project. If you're going with the hands-on option and something doesn't end up working, you can also compare your code with the step 01 solution to see what you've missed. (a little birdie told us your code assistant can help with that too 😉). Make sure you have gone through the [workshop requirements](../../requirements/) and you have [the source code](../../requirements/#getting-the-workshop-material) available.
+#### Option 1: Continue from Step 00
 
-#### Option 1: Start from the Step 00 starter code
-
-
-<mark>Copy `section-3/step-00` to a working directory outside the step folders and open that copy in your IDE.</mark> All paths and commands below refer to this working project, including when it's time to run the application.
+<mark>Keep working in the copy of `section-3/step-00` you created in Step 00</mark> (or copy `section-3/step-00` to a working directory outside the step folders now if you jumped straight here). If you get stuck, compare your files with `section-3/step-01`.
 
 #### Option 2: Follow the completed Step 01 code
 
-
-The completed project already contains the changes below.
+The completed project already contains the changes below, so you can read through the implementation and join the exercise at [Planning a family beach vacation](#planning-a-family-beach-vacation).
 
 <mark>Open `section-3/step-01` and start dev mode:</mark>
 
@@ -107,7 +56,7 @@ cd section-3\step-01
 
 ## Dynamic skill discovery and activation
 
-In the previous sections you've already seen how system and user prompts work through the `@SystemMessage` and `@UserMessage` annotations. They are a good way to give a model context and instructions, but that guidance is sent on every invocation. Skills keep domain guidance in separate Markdown files, so an agent can request just the part that matters for the current trip.
+In Step 00 you saw how `@UserMessage` prompts give an agent its instructions, and how that prompt text is sent on every invocation. Skills keep domain guidance in separate Markdown files instead, so an agent can request just the part that applies to the current trip.
 
 ### Adding skills to Quarkus LangChain4j
 
@@ -210,7 +159,7 @@ Now let's see it in action.
 .\mvnw.cmd quarkus:dev
 ```
 
-<mark>Once started, open [http://localhost:8080](http://localhost:8080) in your browser.</mark> The trip form shown at the top of this page is where you will enter each test request.
+<mark>Once started, open [http://localhost:8080](http://localhost:8080) in your browser.</mark> Use the trip form from Step 00 to enter each test request.
 
 ## Planning a family beach vacation
 
