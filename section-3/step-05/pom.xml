@@ -16,7 +16,7 @@
         <skipITs>true</skipITs>
         <surefire-plugin.version>3.6.0</surefire-plugin.version>
         <quarkus-langchain4j.version>1.14.0</quarkus-langchain4j.version>
-        <quarkus-langfuse.version>0.9.3</quarkus-langfuse.version>
+        <quarkus-langfuse.version>0.10.0</quarkus-langfuse.version>
     </properties>
 
     <dependencyManagement>
