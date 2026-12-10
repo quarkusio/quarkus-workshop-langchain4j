@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 4
       matrix:
         app:
           - section-1/step-01
@@ -70,7 +70,7 @@ jobs:
           cache: maven
       - name: Maven Build for ${{ matrix.app }}
         working-directory: ${{ matrix.app }}
-        run: ./mvnw -B clean verify -Dquarkus.http.host=0.0.0.0 -DskipITs=false
+        run: ./mvnw -B clean verify -Dquarkus.http.host=0.0.0.0 -DskipITs=false -Daether.connector.http.retryHandler.count=6
 
 
   docs-build:
