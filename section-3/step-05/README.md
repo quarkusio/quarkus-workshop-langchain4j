@@ -1,4 +1,4 @@
-# Step 05: Testing, evaluation, and observability
+# Step 05: Judge models, evaluation, and tracing
 
 This step adds an evaluation harness to the trip planner: deterministic invariant checks, a runtime vehicle-budget judge inside `TripAppropriatenessGuardrail`, and an LLM-as-a-judge evaluator inside Langfuse that scores each planning run against a dataset of samples. OpenTelemetry traces the run, and the score with the judge's reasoning is attached to that trace.
 
@@ -46,6 +46,6 @@ Take the base URL from the Langfuse entry on the Dev UI Dev Services page. Each 
 ## Guides
 
 - [LangChain4j Quarkus testing](https://docs.quarkiverse.io/quarkus-langchain4j/dev/testing.html)
-- [Langfuse Quarkus integration](https://docs.quarkiverse.io/quarkus-langfuse/dev/index.html)
+- [Langfuse Quarkus integration](https://docs.quarkiverse.io/quarkus-ai-telemetry/dev/langfuse/)
 - [Langfuse experiments via OpenTelemetry](https://langfuse.com/integrations/native/opentelemetry/experiments)
 - [non-deterministic-no-problem](https://github.com/edeandrea/non-deterministic-no-problem)

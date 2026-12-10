@@ -11,7 +11,7 @@ Steps `00` through `07` are successive single-module snapshots of the trip plann
 | **02** | Output guardrails, rental pricing tool, safe HTTP error mapping |
 | **03** | Voting pattern, iterative loops, and adaptive model selection |
 | **04** | MCP integration with declarative `@McpClientAgent` interfaces (plus `step-04-mcp-server`) |
-| **05** | Testing, evaluation, and observability: supplied evaluation harness with invariant checks, Langfuse dataset and LLM-as-a-judge evaluator provisioned at dev mode startup, live quality run scored by Langfuse |
+| **05** | Judge models, evaluation, and tracing: runtime `VehicleBudgetJudge` guardrail, offline invariant checks and scripted composition IT, Langfuse dataset and LLM-as-a-judge evaluator provisioned at dev mode startup, and OpenTelemetry traces scored by Langfuse |
 | **06** | Quarkus Flow + Kafka approval lifecycle, asynchronous API and UI |
 | **07** | PostgreSQL persistence, Flow checkpoints, restart and restore |
 

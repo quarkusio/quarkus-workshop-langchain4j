@@ -72,7 +72,7 @@ items:
         path: "/section-3/step-03"
       - title: "Step 4 - MCP Integration with Non-AI Agents"
         path: "/section-3/step-04"
-      - title: "Step 5 - Testing, Evaluation, and Observability"
+      - title: "Step 5 - Judge Models, Evaluation, and Tracing"
         path: "/section-3/step-05"
       - title: "Step 6 - Event-Driven Agentic Workflows with Quarkus Flow"
         path: "/section-3/step-06"
