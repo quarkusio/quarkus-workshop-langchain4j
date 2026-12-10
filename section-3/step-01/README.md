@@ -4,7 +4,7 @@ The Miles of Smiles trip planner uses Quarkus LangChain4j agents to recommend a 
 
 Compared with Step 00, this step adds the skills dependency, Markdown guidance, agent skill annotations and activation instructions, and skills configuration. Vehicle selection and itinerary planning still run in parallel before cost estimation. The workflow, four-field `TripPlan` response, and UI are unchanged. Step 02 keeps this baseline and adds guardrails, guarded rental pricing, and safe error display.
 
-Follow the [workshop chapter](../../docs/docs/section-3/step-01.md) for setup and the seven-day family-trip exercise. Run `./mvnw quarkus:dev` with the configured model credentials available to the process.
+Follow the [workshop chapter](../../docs/content/section-3/step-01.md) for setup and the seven-day family-trip exercise. Run `./mvnw quarkus:dev` with the configured model credentials available to the process.
 
 ## Skills and dev mode
 

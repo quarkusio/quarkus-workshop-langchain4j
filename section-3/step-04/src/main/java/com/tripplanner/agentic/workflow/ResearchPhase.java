@@ -19,7 +19,9 @@ public interface ResearchPhase {
                     String tripType,
                     String travelers,
                     String budget,
-                    String preferences);
+                    String preferences,
+                    String weather,
+                    String pointsOfInterest);
 
     @Output
     static String output(TripPlan.VehicleRecommendation vehicle, ItineraryResult itineraryResult) {

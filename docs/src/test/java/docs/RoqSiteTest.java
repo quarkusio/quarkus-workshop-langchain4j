@@ -47,8 +47,16 @@ public class RoqSiteTest {
 
     @Test
     public void lineRangeSnippetsAreIncluded() {
-        // extracted from TripPlanStore.java lines 3-39
-        when().get("/section-3/step-05/").then().statusCode(200)
+        // extracted from step-06 pom.xml and application.properties
+        when().get("/section-3/step-06/").then().statusCode(200)
+                .body(containsString("quarkus-flow-bom"))
+                .body(containsString("quarkus-flow-messaging"))
+                .body(containsString("quarkus.flow.messaging.defaults-enabled=true"))
+                .body(containsString("auto.offset.reset=earliest"));
+        // extracted from step-07 application.properties and TripPlanStore.java lines 3-39
+        when().get("/section-3/step-07/").then().statusCode(200)
+                .body(containsString("quarkus.datasource.db-kind=postgresql"))
+                .body(containsString("quarkus.flow.persistence.auto-restore=true"))
                 .body(containsString("import java.time.Duration;"));
     }
 
@@ -63,9 +71,12 @@ public class RoqSiteTest {
         // absolute /images/... paths would break under the GitHub Pages root path
         when().get("/section-1/step-01/").then().statusCode(200)
                 .body(containsString("src=\"../../images/"));
-        when().get("/section-3/step-01/").then().statusCode(200)
+        when().get("/section-3/step-00/").then().statusCode(200)
                 .body(containsString("src=\"../../images/section-3-trip-form.png\""))
                 .body(not(containsString("![Trip planner form")));
+        when().get("/section-3/step-01/").then().statusCode(200)
+                .body(containsString("src=\"../../images/section-3-planning.png\""))
+                .body(not(containsString("![Planning your trip")));
     }
 
     @Test

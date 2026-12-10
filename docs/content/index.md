@@ -34,8 +34,8 @@ The workshop is divided into three sections:
 - **Section 2 – Agentic systems (8 steps + bonus):**
   You'll build a new multi-agent architecture, introducing agentic workflows, supervisor patterns, human-in-the-loop, multimodal agents, and Agent-to-Agent (A2A) communication, with a bonus step that covers deploying to Kubernetes/OpenShift.
 
-- **Section 3 – Enterprise agentic AI patterns (9 steps):**
-  You'll build an intelligent trip planning system using advanced orchestration patterns, including agent skills, guardrails, event-driven workflows with Quarkus Flow, persistent state, voting/loop patterns, custom orchestration, MCP, A2A, and LLM-based evaluation.
+- **Section 3 – Enterprise agentic AI patterns (7 steps + baseline):**
+  You'll build an intelligent trip planning system using enterprise agent patterns, including agent skills, guardrails, voting and loop orchestration, adaptive model selection, MCP integration with `@McpClientAgent`, LLM-based evaluation and tracing with Langfuse, and resilient event-driven workflows with Quarkus Flow, Kafka, and PostgreSQL.
 
 Each step builds on the previous one, with the results stored in separate directories (`step-XX`):
 
@@ -70,3 +70,4 @@ Once ready, you can pick one of these entries points to start the workshop:
 - If you discover Quarkus and Quarkus LangChain4j, start with [Section 1 - AI Apps](section-1/step-01/).
 - If you want to learn more advanced AI-Infused features, such as MCP, Guardrails, Observability, and Fault Tolerance, start with [Section 1 - Step 08](section-1/step-08/).
 - If you want to jump directly into agentic systems, start with [Section 2 - Agentic Workflows](section-2/step-01/).
+- If you want to jump straight into enterprise agentic patterns (skills, guardrails, voting loops, MCP, evaluation, and Quarkus Flow), start with [Section 3 - Enterprise Patterns](section-3/step-00/).

@@ -15,7 +15,7 @@ let submitting = false;
 let decisionUncertain = false;
 let restoring = false;
 let notice = "";
-// Steps 00-03 have no workflow: /trip/plan/latest does not exist and /trip/plan returns the plan itself.
+// Steps 00-05 have no workflow: /trip/plan/latest does not exist and /trip/plan returns the plan itself.
 let workflowApi = true;
 const PLAN_ERROR_FALLBACK = "Could not generate the trip plan. Please try again later.";
 

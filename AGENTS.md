@@ -18,11 +18,11 @@ This is a multi-module Maven project organized into three sections. The first se
 
 The second section contains 9 steps dedicated to agentic systems, exploring agentic workflows, multi-agent collaboration, supervisor patterns, and Agent-to-Agent (A2A) communication. Steps 01–07 are single Maven modules located in `section-2/step-XX/` directories. Step 08 and the bonus Step 09 each hold two modules, `multi-agent-system` and `remote-a2a-agent`. Step 09 is a Kubernetes/OpenShift deployment step (`section-2/step-09/`) whose JBang script deploys the Section 2 multi-agent system and remote A2A agent to a cluster with a single command.
 
-The third section contains 7 steps (plus a step-00 baseline) dedicated to enterprise agentic AI patterns, built around the Customer Trip Planner narrative. Topics include agent skills and dynamic discovery, guardrails and compliance, persistent state with event-driven workflows (Quarkus Flow + Kafka), voting and loop patterns with adaptive model selection, MCP integration with deterministic `@McpClientAgent` invocation, and AI-powered testing, evaluation, and observability. A2A communication is covered by Section 2 Step 08, not Section 3. These steps are located in `section-3/step-XX/` directories (steps `00`–`07`).
+The third section contains 7 steps (plus a step-00 baseline and intro crash course) dedicated to enterprise agentic AI patterns, built around the Customer Trip Planner narrative. Topics include agent skills and dynamic discovery, guardrails and compliance, voting and loop patterns with adaptive model selection, MCP integration with deterministic `@McpClientAgent` invocation, AI-powered testing, evaluation, and observability, and persistent state with event-driven workflows (Quarkus Flow + Kafka + PostgreSQL). A2A communication is covered by Section 2 Step 08, not Section 3. Each step is a single Maven module in `section-3/step-XX/` (steps `00`–`07`), with a standalone companion MCP server in `section-3/step-04-mcp-server` used from Step 04 onward.
 
 When editing Section 3, read `section-3/README.md`. Each step builds on the previous one. Change only what that lesson introduces, propagate fixes forward through later steps, and keep each step's Maven tests scoped to that lesson (do not duplicate earlier test suites into later steps).
 
-The Section 3 frontend is the exception to the per-step rule. `app.js` and `index.html` under `src/main/resources/META-INF/resources/` must stay byte-identical in all eight steps (under `trip-planner/` in Steps 06 and 07), so participants never have to touch frontend files. Apply any frontend change to every step, backward as well as forward, and keep it working with both the bare-plan API of Steps 00–03 and the workflow status API from Step 04 on.
+The Section 3 frontend is the exception to the per-step rule. `app.js` and `index.html` under `src/main/resources/META-INF/resources/` must stay byte-identical in all eight steps (`step-00` through `step-07`), so participants never have to touch frontend files. Apply any frontend change to every step, backward as well as forward, and keep it working with both the bare-plan API of Steps 00–05 and the workflow status API from Step 06 on.
 
 Test scoping rule: a step's default `./mvnw test` covers only what that step adds. When a new step is created by copying a previous snapshot, its earlier test suites must not be carried over; earlier coverage stays in its originating step's CI job. Only add or adapt tests for the current lesson.
 
@@ -117,7 +117,7 @@ Section 1 uses a simpler package structure and focuses on single-agent patterns,
 
 ## Documentation Writing Guidelines
 
-A detailed style guide for workshop documentation is maintained at `.agents/skills/workshop-docs-style/SKILL.md`. Read it before writing or editing any file under `docs/docs/`. The key points are summarised here. `docs/README.md` covers the site itself: layouts, styles and the theme rules that need care.
+A detailed style guide for workshop documentation is maintained at `.agents/skills/workshop-docs-style/SKILL.md`. Read it before writing or editing any file under `docs/content/`. The key points are summarised here. `docs/README.md` covers the site itself: layouts, styles and the theme rules that need care.
 
 Write natural, flowing prose rather than the AI pattern of bullet points followed by colon-separated descriptions. The reference voice is Section 1 of the workshop, which was written by the project owner.
 

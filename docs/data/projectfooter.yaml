@@ -10,7 +10,7 @@ links:
       - page: Section 2 - Agentic Systems
         url: /quarkus-workshop-langchain4j/section-2/step-01/
       - page: Section 3 - Enterprise Patterns
-        url: /quarkus-workshop-langchain4j/section-3/step-01/
+        url: /quarkus-workshop-langchain4j/section-3/step-00/
   - title: Source
     width: 3
     subfolderitems:

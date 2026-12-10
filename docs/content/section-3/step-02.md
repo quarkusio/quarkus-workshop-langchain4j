@@ -11,7 +11,7 @@ In this step we'll attach output guardrails to the vehicle and itinerary agents 
 
 ## Per-agent output guardrails
 
-The [input guardrails from Section 1](../../section-1/step-09/) checked the customer's message before it reached the model. **Output guardrails** run *after* an agent has finished its model and tool interactions, allowing the application to inspect the response before accepting it and potentially calling a next agent with incorrect information, or returning the result to the end user.
+Input guardrails inspect a user's prompt before it reaches the model (see [Section 1 Step 09](../../section-1/step-09/) if you want an example of prompt-injection filtering). Output guardrails run after an agent has finished its model and tool interactions, allowing the application to inspect the response before accepting it and passing it to the next agent or returning it to the end user.
 
 For our scenario, we need to check the recommendations the parallel itinerary and vehicle selection agents produce before the cost estimator uses them. An **itinerary guardrail** will look for a missing or empty itinerary and a short list of dangerous-area phrases, while a **vehicle guardrail** will compare the recommendation with the customer's request.
 
@@ -143,7 +143,7 @@ The next step is to create a guardrail for the vehicle selection agent. The guar
 > **Deterministic validation limitations**
 > As you can see, we added a simple set of strings for the small vehicles and luxury brands. It's very possible that the LLM
 > suggests a luxury vehicle that is not in this list, or a small vehicle that is described in a different way and our guardrail
-> would not catch the issue. In Step 7 we will introduce evaluation guardrail patterns that involve a different AI model to 
+> would not catch the issue. In Step 05 we will introduce evaluation guardrail patterns that involve a different AI model to 
 > evaluate the response from the main model.
 > 
 
@@ -182,9 +182,7 @@ The mapper searches the exception's causes for a `GuardrailException`, returning
 
 ## Calculating rental prices with a tool
 
-The cost estimator needs a calculator that multiplies a daily rental rate (in this case in EUR) by the requested number of days.
-We need to create a tool for this, and then add a `@ToolInputGuardrails()` annotation to handle the
- input validation before the tool gets called.
+Rather than letting a language model do arithmetic in its head, Quarkus LangChain4j lets you expose a Java method with `@Tool` on a CDI bean so the model can request its execution with structured arguments, and attach that bean to an agent with `@ToolBox`. For the cost estimator, we'll create a calculator tool that multiplies Miles of Smiles' daily EUR rental rate by the requested number of days, and pair it with `@ToolInputGuardrails` to validate the arguments before the method runs.
 
 <mark>Create `src/main/java/com/tripplanner/agentic/tools/RentalPricingTool.java`:</mark>
 
@@ -412,7 +410,7 @@ The model may already produce output that passes these rules. <mark>Run the fixe
 <details class="warning">
 <summary>An unsuitable response was accepted</summary>
 
-<mark>Compare the original response with the fields and keywords checked by the guardrail, and look for `SKIP` lines in the log.</mark> Both guardrails log `SKIP` and let the response through when they can't check it, for example on blank text or unparseable JSON. The itinerary scan ignores titles, and the keyword lists don't cover every small or expensive vehicle. Step 07 replaces the luxury-brand list with an LLM judge.
+<mark>Compare the original response with the fields and keywords checked by the guardrail, and look for `SKIP` lines in the log.</mark> Both guardrails log `SKIP` and let the response through when they can't check it, for example on blank text or unparseable JSON. The itinerary scan ignores titles, and the keyword lists don't cover every small or expensive vehicle. Step 05 replaces the luxury-brand list with an LLM judge.
 
 </details>
 
