@@ -75,6 +75,13 @@ Write the same content as a paragraph instead.
 - Bad: `You start from an event with schedule and then wait with listen.`
 - Better: `The workflow starts from an event with schedule and then waits with listen.`
 
+**Using the language name as the actor or subject.** Do not write as if "Java" performs actions ("Java can check...", "the Java checks read...", "called directly from Java inside the guardrail"). Name the actual component, test, guardrail, or method instead. Using "Java" as a language or type adjective ("a Java record", "Java 21") is fine.
+
+- Avoid: `The Java checks read the request parameters to verify details such as the number of days.`
+- Prefer: `The structural tests check the request parameters to verify details such as the number of days.`
+- Avoid: `Java can check whether the itinerary has three days.`
+- Prefer: `Unit tests can check whether the itinerary has three days.`
+
 **"That" as a sentence opener.** AI models frequently start follow-up sentences with "That works...", "That means...", "That way...". Use "This" instead, which sounds more natural in written English.
 
 - Bad: `The request comes in and the agents run. That works for immediate answers.`
