@@ -141,22 +141,15 @@ In `rome-family-three-days`, `parameters` holds the trip request and `expected-o
 
 The samples live under `src/main/resources` because both the offline test harness and the Langfuse startup loader read them from there.
 
-### Add the structural checks and fixture tests
+### Write the structural check and evaluation harness
 
-<mark>For the hands-on route, copy the offline evaluation files from `section-3/step-05` to the same paths in your working copy:</mark>
+Before judging recommendations, we need an evaluation strategy that checks whether a plan is complete enough to inspect. `TripPlanInvariantStrategy` implements `EvaluationStrategy<String>` from the LangChain4j evaluation module so the test runner can evaluate any sample against it.
 
-- `src/test/java/com/tripplanner/evaluation/TripPlanText.java`
-- `src/test/java/com/tripplanner/evaluation/KnownBadOutputs.java`
-- `src/test/java/com/tripplanner/evaluation/TripPlanInvariantStrategy.java`
-- `src/test/java/com/tripplanner/evaluation/TripPlanInvariantStrategyTest.java`
-- `src/test/java/com/tripplanner/evaluation/TripPlanEvaluationHarnessTest.java`
-- `src/test/resources/evaluation/known-bad.yaml`
+<mark>Create `src/test/java/com/tripplanner/evaluation/TripPlanInvariantStrategy.java`:</mark>
 
-`TripPlanText` converts plans to JSON for evaluation and parses that JSON when structural checks inspect a field. `TripPlanInvariantStrategy` implements `EvaluationStrategy<String>` so the evaluation module can run it against each sample.
-
-**TripPlanInvariantStrategy.java (the checks)**
+**TripPlanInvariantStrategy.java**
 ```java
-{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanInvariantStrategy.java:26", "71")}
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanInvariantStrategy.java")}
 ```
 
 The requested duration comes from the sample's third parameter. The strategy collects every problem it finds instead of stopping at the first one:
@@ -166,7 +159,25 @@ The requested duration comes from the sample's third parameter. The strategy col
 - Day numbers must be unique, fall between 1 and the requested duration, and leave no gaps.
 - The total cost must be a plain, non-negative euro amount.
 
-A plan with no problems scores 1, and anything else scores 0 with the list of problems as the reason. To check that the strategy detects defects, `known-bad.yaml` contains plans with a missing vehicle, a gap in the itinerary, a negative or non-numeric cost, and an empty output. `TripPlanInvariantStrategyTest` verifies that each fails for the expected reason and that a complete plan passes. `TripPlanEvaluationHarnessTest` checks that the harness loads `samples.yaml`, applies each sample's requested duration, rejects a fixed one-day plan across longer trips, and saves a JSON report.
+A plan with no problems returns `EvaluationResult.passed(1)`, and anything else returns `EvaluationResult.failed(0, ...)` with the list of problems as the explanation.
+
+Next, wire up the evaluation harness test that loads `samples.yaml` with `SampleLoaderResolver`, executes `TripPlanInvariantStrategy` through `Scorer`, checks the outcome with `EvaluationAssertions`, and saves a JSON report.
+
+<mark>Create `src/test/java/com/tripplanner/evaluation/TripPlanEvaluationHarnessTest.java`:</mark>
+
+**TripPlanEvaluationHarnessTest.java**
+```java
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanEvaluationHarnessTest.java")}
+```
+
+The remaining offline files are JSON serialization and fixture boilerplate: `TripPlanText` serializes and parses `TripPlan` JSON, `known-bad.yaml` and `KnownBadOutputs` supply deliberately broken plans (a missing vehicle, an itinerary gap, a negative or non-numeric cost, and an empty output), and `TripPlanInvariantStrategyTest` asserts that each defect fails with the expected reason.
+
+<mark>For the hands-on route, copy those four fixture files from `section-3/step-05` to the same paths in your working copy:</mark>
+
+- `src/test/java/com/tripplanner/evaluation/TripPlanText.java`
+- `src/test/java/com/tripplanner/evaluation/KnownBadOutputs.java`
+- `src/test/java/com/tripplanner/evaluation/TripPlanInvariantStrategyTest.java`
+- `src/test/resources/evaluation/known-bad.yaml`
 
 ### Run the offline structural tests
 
@@ -278,40 +289,49 @@ The setup reuses existing objects and updates dataset items by sample name, so r
 
 Because vehicle and itinerary research run in parallel, their worker threads do not carry the current OpenTelemetry context by default. Without context propagation, one planning run splits into several unrelated traces. `TracingExecutorSetup` wraps the Quarkus managed executor that LangChain4j uses for parallel branches so every agent call appears under the same planning trace.
 
+<mark>Create `src/main/java/com/tripplanner/agentic/TracingExecutorSetup.java`:</mark>
+
 **TracingExecutorSetup.java**
 ```java
-{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/TracingExecutorSetup.java:20", "31")}
+{snippet:insert("section-3/step-05/src/main/java/com/tripplanner/agentic/TracingExecutorSetup.java")}
 ```
-
-<mark>For the hands-on route, copy the tracing setup and Langfuse evaluation files from `section-3/step-05` to the same paths in your working copy:</mark>
-
-- `src/main/java/com/tripplanner/agentic/TracingExecutorSetup.java`
-- `src/test/java/com/tripplanner/evaluation/LangfuseDatasetSampleLoader.java`
-- `src/test/java/com/tripplanner/evaluation/TripPlanExperimentRunner.java`
-- `src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java`
-- `src/test/resources/application.properties` (adds the `%test`, `%mcp`, and `%evals` profiles so offline and scripted tests keep Langfuse Dev Services disabled while the live quality IT connects to dev mode's Langfuse instance)
 
 ### Run the quality evaluation
 
-`TripPlanQualityEvaluationLiveIT` generates a live plan for the Rome sample, checks its structure with `TripPlanInvariantStrategy`, and waits for Langfuse to score its recommendations against the saved requirements.
+To tie a live planning run to a Langfuse dataset experiment, a small runner bean executes the planner inside a single root span and attaches the Langfuse experiment attributes.
 
-Before planning, the test verifies that the MCP server is running the sunny fixture and that the `trip-plan-samples` dataset exists in Langfuse. It loads the `rome-family-three-days` item and passes it to `TripPlanExperimentRunner`:
+<mark>Create `src/test/java/com/tripplanner/evaluation/TripPlanExperimentRunner.java`:</mark>
 
-**TripPlanQualityEvaluationLiveIT.java (running the dataset item)**
+**TripPlanExperimentRunner.java**
 ```java
-{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java:49", "56")}
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanExperimentRunner.java")}
 ```
 
-The runner records the planning calls in one root span and returns the plan together with its trace id. The test verifies the structural checks locally before polling Langfuse for the asynchronous judge's score:
+`@WithSpan("trip-plan-evaluation")` opens one root span for the whole planning run, so every agent, guardrail, and MCP call is recorded beneath it. The span attributes turn the trace into a Langfuse experiment item:
 
-**TripPlanQualityEvaluationLiveIT.java (waiting for the score)**
+- `langfuse.experiment.dataset.id` and `langfuse.experiment.item.id` link the trace to the dataset item it came from.
+- `langfuse.experiment.id` and `langfuse.experiment.name` group the trace under a timestamped run (`step-05-<timestamp>`).
+- `langfuse.experiment.item.root_observation_id` identifies the span holding the run output, and `langfuse.experiment.item.expected_output` carries `\{\{ground_truth}}`.
+- `langfuse.observation.input` and `langfuse.observation.output` carry the trip request and rendered plan JSON, which become `\{\{input}}` and `\{\{output}}`.
+- `langfuse.trace.tags` and `langfuse.trace.metadata.*` tag the trace with `evaluation` and record the sample id and planner model for filtering.
+
+Now write the live quality integration test. It verifies that the MCP server is running the sunny fixture and that dev mode created the `trip-plan-samples` dataset, runs the `rome-family-three-days` sample through `TripPlanExperimentRunner`, checks the structural invariants locally, and polls Langfuse for the asynchronous `plan-quality` score.
+
+<mark>Create `src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java`:</mark>
+
+**TripPlanQualityEvaluationLiveIT.java**
 ```java
-{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java:63", "72")}
+{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java")}
 ```
 
-Langfuse evaluates the plan in its worker container, so the test polls for the trace's `plan-quality` score for up to 90 seconds. It passes when the structural checks succeed, the score is at least 0.7, and the judge supplies a non-empty explanation.
+Because Langfuse runs the evaluator asynchronously in its worker container, the test polls with `Awaitility` for up to 90 seconds and passes once the structural checks succeed, the `plan-quality` score is at least `0.7`, and the judge returns a non-empty comment.
 
-The test's `evals` profile connects to the Langfuse instance started by dev mode, using the Dev Services credentials and keeping the generic OTLP exporter off because the Langfuse extension exports traces directly:
+Two small plumbing files remain: `LangfuseDatasetSampleLoader` converts Langfuse dataset items into `EvaluationSample` instances, and `src/test/resources/application.properties` configures the `%test`, `%mcp`, and `%evals` test profiles so offline and scripted tests keep Langfuse Dev Services off while the live quality IT connects to dev mode's Langfuse instance without enabling the generic OTLP exporter.
+
+<mark>For the hands-on route, copy those two files from `section-3/step-05` to the same paths in your working copy:</mark>
+
+- `src/test/java/com/tripplanner/evaluation/LangfuseDatasetSampleLoader.java`
+- `src/test/resources/application.properties`
 
 **src/test/resources/application.properties (quality evaluation profile)**
 ```properties
@@ -343,16 +363,6 @@ The same page lists the Langfuse login, `quarkus@quarkus.io` with the password `
 .\mvnw.cmd -Pevals -Dit.test=TripPlanQualityEvaluationLiveIT -Dquarkus.http.test-port=0 -Dquarkus.langfuse.base-url=http://localhost:<port> verify
 ```
 
-<details class="info">
-<summary>Complete quality IT</summary>
-
-**TripPlanQualityEvaluationLiveIT.java**
-```java
-{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanQualityEvaluationLiveIT.java")}
-```
-
-</details>
-
 
 ## Inspect the score and the planning trace
 
@@ -367,27 +377,6 @@ Read the `plan-quality` score and its explanation first. Compare any missed requ
 The trace shows the calls that produced the plan. The MCP weather and points-of-interest calls feed the vehicle advisor and itinerary planner, the evaluators and any vehicle revision follow, and then the cost estimator calls its pricing tool. The header shows latency, cost, and token counts for the run. The score sits on the root span, where the experiment records the completed plan.
 
 <mark>Open the score's comment and find any requirement the judge says was missed.</mark> Check the plan against that requirement. If the plan is wrong, inspect the relevant agent's prompt and response. For a recommendation that depends on weather or points of interest, check the MCP tool result as well. If the explanation misreads the plan, review the rubric before treating the score as evidence of a regression.
-
-<details class="info">
-<summary>How the trace becomes a dataset experiment</summary>
-
-The experiment name is `step-05-` followed by the current time, so each run of the IT shows up as a separate run of the dataset in Langfuse. The helper bean runs the planner inside a root span:
-
-**TripPlanExperimentRunner.java**
-```java
-{snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanExperimentRunner.java:34", "55")}
-```
-
-`@WithSpan("trip-plan-evaluation")` opens a span for the whole planning run, so every agent, guardrail, and MCP call is recorded beneath it. The attributes on that span turn the trace into an experiment item:
-
-- `langfuse.experiment.dataset.id` and `langfuse.experiment.item.id` tie the trace to the dataset item it came from.
-- `langfuse.experiment.id` and `langfuse.experiment.name` both get the experiment name, which groups the trace with the other items of the same run.
-- `langfuse.experiment.item.root_observation_id` is the span's own id, which tells Langfuse where the result of the run is.
-- `langfuse.experiment.item.expected_output` carries the sample's expected output, which the judge reads as `\{\{ground_truth}}`.
-- `langfuse.observation.input` and `langfuse.observation.output` hold the trip request and the rendered plan, which become `\{\{input}}` and `\{\{output}}`.
-- `langfuse.trace.tags` tags the trace with `evaluation`, and the two `langfuse.trace.metadata.*` attributes record the sample id and the planner's model name, so you can filter traces by them when you run the IT several times.
-
-</details>
 
 
 ## Compare plans after a change
