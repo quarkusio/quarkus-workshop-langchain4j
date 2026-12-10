@@ -1,4 +1,4 @@
-# Step 05: Testing, evaluation, and observability
+# Step 05: Judge models, evaluation, and tracing
 
 This step adds an evaluation harness to the trip planner: deterministic invariant checks, a runtime vehicle-budget judge inside `TripAppropriatenessGuardrail`, and an LLM-as-a-judge evaluator inside Langfuse that scores each planning run against a dataset of samples. OpenTelemetry traces the run, and the score with the judge's reasoning is attached to that trace.
 

@@ -1,9 +1,9 @@
 ---
-title: "Step 5 - Testing, Evaluation, and Observability"
+title: "Step 5 - Judge Models, Evaluation, and Tracing"
 layout: page
 content-toc: true
 ---
-# Step 05 - Testing, Evaluation, and Observability
+# Step 05 - Judge Models, Evaluation, and Tracing
 
 In Step 04, we connected the planner to weather and points-of-interest tools through MCP so it could use their results when recommending a trip. Even with those details, the model still has to choose activities that fit the customer's request. It might, for example, recommend three days of sightseeing in Rome's historical center when the family specifically asked to visit coastal towns. Miles of Smiles needs to catch that mismatch before relying on customer feedback.
 

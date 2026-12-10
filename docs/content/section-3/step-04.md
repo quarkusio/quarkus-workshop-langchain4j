@@ -264,7 +264,7 @@ After viewing the plan, <mark>open the Dev UI, click **Executions** on the LangC
 
 The trip planner now checks the weather and local attractions before any model writes an itinerary, and the workflow itself decides when those MCP tools run. In Step 05, we'll evaluate whether changes to prompts, skills, or models actually produce good plans, using an evaluation harness and traces in Langfuse.
 
-[Continue to Step 05 - Testing, Evaluation, and Observability](../step-05/)
+[Continue to Step 05 - Judge Models, Evaluation, and Tracing](../step-05/)
 
 ## Troubleshooting
 
