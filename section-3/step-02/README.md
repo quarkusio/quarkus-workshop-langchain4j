@@ -78,7 +78,7 @@ The supplied UI reads a nonblank string message only for a matching status/error
 
 ## Continue
 
-Follow the [Step 02 tutorial](../../docs/docs/section-3/step-02.md) for the hands-on changes and inspection exercise. The frontend is the same as in Step 01. Participants continuing from Step 01 copy the supplied guardrail, mapper, HTTP, and frontend tests. No participant frontend implementation is required.
+Follow the [Step 02 tutorial](../../docs/content/section-3/step-02.md) for the hands-on changes and inspection exercise. The frontend is the same as in Step 01. Participants continuing from Step 01 copy the supplied guardrail, mapper, HTTP, and frontend tests. No participant frontend implementation is required.
 
 When continuing to Step 03, preserve the pricing tool and guardrail, the cost agent's `days` parameter and tool instructions, and the vehicle and audit corrections. Convert `days` to `Integer` along with `travelers` if the workflow switches to numeric scope values. Carry the error codes and safe messages through the event/store boundary: the REST mapper cannot report a background failure unless that outcome is explicitly returned to the client. Do not turn every workflow failure into `guardrail_violation` or expose exception messages in workflow status responses.
 

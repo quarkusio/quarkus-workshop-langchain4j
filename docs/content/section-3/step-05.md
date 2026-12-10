@@ -342,7 +342,7 @@ Keep dev mode running while you evaluate plans and inspect their traces. The fir
 
 <mark>Start dev mode in your working project with `./mvnw quarkus:dev` (`.\mvnw.cmd quarkus:dev` on Windows), with `OPENAI_API_KEY` set, and keep `section-3/step-04-mcp-server` running. Open the Dev UI at [http://localhost:8080/q/dev-ui](http://localhost:8080/q/dev-ui), go to **Dev Services**, and copy the `quarkus.langfuse.base-url` value from the Langfuse entry.</mark>
 
-![The Dev UI Dev Services page showing the Langfuse container with its injected configuration: API endpoint, host, port, UI URL, login credentials, and API keys](../../images/section-3-step-07-devui-dev-services.png)
+![The Dev UI Dev Services page showing the Langfuse container with its injected configuration: API endpoint, host, port, UI URL, login credentials, and API keys](../../images/section-3-step-05-devui-dev-services.png)
 
 The same page lists the Langfuse login, `quarkus@quarkus.io` with the password `quarkuslangfuse`. The Extensions page also has a Quarkus Langfuse card with a direct link to the Langfuse UI.
 
@@ -370,7 +370,7 @@ A passing test tells us that the plan met the structural checks and scored at le
 
 <mark>Open Langfuse from the Quarkus Langfuse card, log in, and go to **Tracing**. Open the `trip-plan-evaluation` trace, select its root span in the tree, and select the **Scores** tab.</mark>
 
-![The trip-plan-evaluation trace in Langfuse with the full agent tree, from the MCP weather and points-of-interest calls through the vehicle, itinerary, evaluator, and cost agents, and a plan-quality score of 0.85 on the root span with the judge's reasoning](../../images/section-3-step-07-langfuse-score.png)
+![The trip-plan-evaluation trace in Langfuse with the full agent tree, from the MCP weather and points-of-interest calls through the vehicle, itinerary, evaluator, and cost agents, and a plan-quality score of 0.85 on the root span with the judge's reasoning](../../images/section-3-step-05-langfuse-score.png)
 
 Read the `plan-quality` score and its explanation first. Compare any missed requirement with the saved sample and the generated plan before deciding whether the planner needs a change. A low score can also reflect a mistaken judgment, so the explanation matters as much as the number.
 
@@ -405,7 +405,7 @@ The evaluator's prompt contains the rubric from `rubric.txt`. You can edit it he
 
 <mark>Scroll down to the latency charts and hover over a trace name.</mark> The tooltip shows the agent class and method so you can locate the corresponding code.
 
-![The Langfuse dashboard latencies view with per-trace, per-generation, and per-observation timing percentiles](../../images/section-3-step-07-langfuse-latencies.png)
+![The Langfuse dashboard latencies view with per-trace, per-generation, and per-observation timing percentiles](../../images/section-3-step-05-langfuse-latencies.png)
 
 ## Further reading
 

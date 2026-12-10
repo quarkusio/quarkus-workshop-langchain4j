@@ -258,7 +258,7 @@ Make sure `section-3/step-04-mcp-server` is still running on port 8085 in a sepa
 
 The page shows the generated plan and offers **Approve Trip** and **Reject Trip**. The workflow identifier above the itinerary identifies this trip when you inspect its events later.
 
-![A generated seven-day trip awaiting approval, with its workflow identifier above the itinerary](../../images/section-3-step-04-awaiting-approval.png)
+![A generated seven-day trip awaiting approval, with its workflow identifier above the itinerary](../../images/section-3-step-06-awaiting-approval.png)
 
 <mark>Refresh the browser without restarting the application. Compare the restored workflow identifier and plan with the ones you noted, and check the original destination, start date, duration, travelers, budget, and preferences in the restored form or `/trip/plan/latest` response.</mark> The same pending trip comes back from the store, with the plan the agents already generated.
 
@@ -266,7 +266,7 @@ The page shows the generated plan and offers **Approve Trip** and **Reject Trip*
 
 <mark>Click **Approve Trip**.</mark> The plan stays visible while the decision is submitted and the simulated booking finishes. The page then shows `confirmed` with a `MOS-...` booking reference. The booking is simulated, much to the disappointment of the sales team, who were hoping to see real reservations.
 
-![The same workflow after approval, showing a simulated booking reference](../../images/section-3-step-04-confirmed.png)
+![The same workflow after approval, showing a simulated booking reference](../../images/section-3-step-06-confirmed.png)
 
 ### Rejecting a different trip
 
@@ -274,7 +274,7 @@ The page shows the generated plan and offers **Approve Trip** and **Reject Trip*
 
 <mark>Refresh the browser and confirm that this trip remains rejected with its plan still visible.</mark>
 
-![A different workflow with its rejection recorded and the reviewed plan still visible](../../images/section-3-step-04-rejected.png)
+![A different workflow with its rejection recorded and the reviewed plan still visible](../../images/section-3-step-06-rejected.png)
 
 ### Inspecting the workflow and events
 
@@ -282,13 +282,13 @@ Now let's open the Dev UI to inspect the workflow and its Kafka messages.
 
 <mark>Open the Dev UI at [http://localhost:8080/q/dev-ui](http://localhost:8080/q/dev-ui). Click the **Quarkus Workflows** card and select **Workflows**.</mark> Inspect `trip-planner-flow`. Its diagram shows the planning task, the approval publication, the wait, and the outcome branches.
 
-![Quarkus Flow Dev UI diagram of trip-planner-flow, from planTrip through the approval wait to the confirmation, rejection, and failure branches](../../images/section-3-step-04-flow-diagram.png)
+![Quarkus Flow Dev UI diagram of trip-planner-flow, from planTrip through the approval wait to the confirmation, rejection, and failure branches](../../images/section-3-step-06-flow-diagram.png)
 
 <mark>Go back to the main Dev UI page and open **Apache Kafka Client > Topics**.</mark> Inspect `flow-in`. Find the `com.tripplanner.trip.requested` and `com.tripplanner.trip.approval.done` events for the approved trip. The first has the request ID and original trip details in its payload, while the second has the workflow identifier in its `ce_flowinstanceid` header and decision payload.
 
 Inspect `flow-out` and <mark>click the approved trip's `com.tripplanner.trip.approval.requested` and `com.tripplanner.booking.finalized` messages to open their values and headers.</mark> Compare their `ce_flowinstanceid` headers with the workflow identifier you noted in the browser. Kafka carries CloudEvent attributes as `ce_` headers, so both messages should name the same instance. Their payloads contain the plan and original request, while `ce_flowtaskid` identifies the publishing task.
 
-![The booking.finalized event on flow-out, with the status envelope as its value and the CloudEvent headers, including ce_flowinstanceid and ce_type](../../images/section-3-step-04-kafka-flow-out.png)
+![The booking.finalized event on flow-out, with the status envelope as its value and the CloudEvent headers, including ce_flowinstanceid and ce_type](../../images/section-3-step-06-kafka-flow-out.png)
 
 <mark>Find the rejected trip's messages in `flow-out` using its workflow identifier.</mark> Its events should end with `com.tripplanner.trip.rejected`, with no booking confirmation for that instance.
 

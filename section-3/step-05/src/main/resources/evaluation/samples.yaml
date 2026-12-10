@@ -1,4 +1,4 @@
-# Evaluation samples for the trip planner (step 07).
+# Evaluation samples for the trip planner (step 05).
 #
 # The parameters are the planner inputs, in planTrip order: destination,
 # start date, days, travel style, travelers, budget, interests.

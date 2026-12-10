@@ -107,12 +107,12 @@ test("live restore, approval and rejection journey", { skip: !process.env.LIVE_A
         for (const width of [1280, 390]) {
             await page.setViewportSize({ width, height: 900 });
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-            const path = join(process.env.LIVE_CAPTURE_DIR, `step03-live-${label}-${width}.png`);
+            const path = join(process.env.LIVE_CAPTURE_DIR, `step06-live-${label}-${width}.png`);
             await page.screenshot({ path, fullPage: true });
             evidence.captures.push(path);
             const docsLabel = { "awaiting-approved": "awaiting-approval", confirmed: "confirmed", rejected: "rejected" }[label];
             if (width === 1280 && docsLabel && process.env.LIVE_DOCS_CAPTURE_DIR) {
-                const docsPath = join(process.env.LIVE_DOCS_CAPTURE_DIR, `section-3-step-03-${docsLabel}.png`);
+                const docsPath = join(process.env.LIVE_DOCS_CAPTURE_DIR, `section-3-step-06-${docsLabel}.png`);
                 await page.screenshot({ path: docsPath, fullPage: true });
                 evidence.captures.push(docsPath);
             }
@@ -197,7 +197,7 @@ test("live restore, approval and rejection journey", { skip: !process.env.LIVE_A
         await collectLogs();
         evidence.toolCalls = [...calls.values()].map(call => ({ ...call, resultObserved: toolResults.has(call.id) }));
         evidence.finished = new Date().toISOString();
-        if (process.env.LIVE_CAPTURE_DIR) await writeFile(join(process.env.LIVE_CAPTURE_DIR, "step03-live-evidence.json"), JSON.stringify(evidence, null, 2));
+        if (process.env.LIVE_CAPTURE_DIR) await writeFile(join(process.env.LIVE_CAPTURE_DIR, "step06-live-evidence.json"), JSON.stringify(evidence, null, 2));
         await browser.close();
     }
 });
@@ -235,7 +235,7 @@ test("saved live Kafka evidence and current Dev UI pricing traces", {
         verification.configuredModel = configs.find(config => config.name === "quarkus.langchain4j.openai.chat-model.model-name").currentValue;
         verification.diagnosticLimitations.push("Dev MCP log history returned only pre-run startup entries; tool results were verified in the Dev UI execution report.");
         verification.passed = true;
-        if (process.env.LIVE_CAPTURE_DIR) await writeFile(join(process.env.LIVE_CAPTURE_DIR, "step03-live-verification.json"), JSON.stringify(verification, null, 2));
+        if (process.env.LIVE_CAPTURE_DIR) await writeFile(join(process.env.LIVE_CAPTURE_DIR, "step06-live-verification.json"), JSON.stringify(verification, null, 2));
     } finally {
         await browser.close();
     }
