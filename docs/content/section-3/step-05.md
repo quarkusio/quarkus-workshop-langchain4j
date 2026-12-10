@@ -139,7 +139,7 @@ The Rome example gives us a repeatable question: does a plan for a three-day fam
 
 In `rome-family-three-days`, `parameters` holds the trip request and `expected-output` describes what a satisfactory plan contains, including family-friendly activities and a coastal town. Several itineraries could meet those requirements, so the sample does not prescribe exact wording or stops. The structural tests read the request parameters to verify details such as the number of days, and the Langfuse judge we'll add later compares the generated plan with `expected-output`.
 
-The samples live under `src/main/resources` because both the offline test harness and the Langfuse startup loader read them from there.
+The samples live under `src/main/resources` rather than `src/test/resources` because dev mode seeds the Langfuse dataset from the application's runtime classpath, where test resources are not available. The offline test harness reads that same file so both suites share one source of truth.
 
 ### Write the structural check and evaluation harness
 
@@ -170,7 +170,7 @@ Next, wire up the evaluation harness test that loads `samples.yaml` with `Sample
 {snippet:insert("section-3/step-05/src/test/java/com/tripplanner/evaluation/TripPlanEvaluationHarnessTest.java")}
 ```
 
-The remaining offline files are JSON serialization and fixture boilerplate: `TripPlanText` serializes and parses `TripPlan` JSON, `known-bad.yaml` and `KnownBadOutputs` supply deliberately broken plans (a missing vehicle, an itinerary gap, a negative or non-numeric cost, and an empty output), and `TripPlanInvariantStrategyTest` asserts that each defect fails with the expected reason.
+The remaining offline files are JSON serialization and fixture boilerplate: `TripPlanText` serializes and parses `TripPlan` JSON, `known-bad.yaml` and `KnownBadOutputs` supply deliberately broken plans (a missing vehicle, an itinerary gap, a negative or non-numeric cost, and an empty output), and `TripPlanInvariantStrategyTest` asserts that each defect fails with the expected reason. Because only unit tests use `known-bad.yaml`, it stays under `src/test/resources`.
 
 <mark>For the hands-on route, copy those four fixture files from `section-3/step-05` to the same paths in your working copy:</mark>
 
@@ -264,7 +264,7 @@ Unit tests can check whether the itinerary has three days, whereas assessing whe
 {snippet:insert("section-3/step-05/src/main/resources/evaluation/rubric.txt")}
 ```
 
-For the Rome sample, Langfuse replaces `\{\{input}}` with the saved trip request, `\{\{output}}` with the generated plan JSON, and `\{\{ground_truth}}` with the requirements in `expected-output`. The rubric asks the judge to check each requirement without penalizing different wording, order, or extra detail. The result is a score with an explanation of any missed requirements.
+For the Rome sample, Langfuse replaces `\{\{input}}` with the saved trip request, `\{\{output}}` with the generated plan JSON, and `\{\{ground_truth}}` with the requirements in `expected-output`. The rubric asks the judge to check each requirement without penalizing different wording, order, or extra detail. Like `samples.yaml`, `rubric.txt` lives under `src/main/resources` so `LangfuseEvaluationSetup` can load it at dev-mode startup when registering the evaluator.
 
 ### Configure the Langfuse evaluator and trace context
 
