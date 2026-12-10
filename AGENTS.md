@@ -26,7 +26,7 @@ The Section 3 frontend is the exception to the per-step rule. `app.js` and `inde
 
 Test scoping rule: a step's default `./mvnw test` covers only what that step adds. When a new step is created by copying a previous snapshot, its earlier test suites must not be carried over; earlier coverage stays in its originating step's CI job. Only add or adapt tests for the current lesson.
 
-The documentation lives in the `docs/` directory and can be served locally at http://localhost:8080/ or accessed online at https://quarkus.io/quarkus-workshop-langchain4j/.
+The documentation lives in the `docs/` directory and can be served locally at http://localhost:8090/ or accessed online at https://quarkus.io/quarkus-workshop-langchain4j/.
 
 ## Building and Running
 
@@ -36,7 +36,7 @@ Each step is a self-contained Quarkus application. To run any step, navigate to 
 
 To build the entire project from the root directory, run `./mvnw clean install`. This builds all modules in sequence.
 
-For the documentation, run the docs build from inside the `docs` directory: `cd docs && ../mvnw quarkus:dev` (Docker must be running for the Kroki diagram container). The documentation will be available at http://localhost:8080/. Run `cd docs && ../mvnw test` to check that the site still generates correctly. Do not run these as `./mvnw -f docs <goal>` from the repository root: the forked test JVM locates the Maven workspace from the working directory, resolves the root aggregator pom, and fails with `Failed to determine the Maven artifact` because the aggregator does not include the docs module. See `docs/README.md` for the full contribution guide.
+For the documentation, run the docs build from inside the `docs` directory: `cd docs && ../mvnw quarkus:dev` (Docker must be running for the Kroki diagram container). The documentation will be available at http://localhost:8090/. Run `cd docs && ../mvnw test` to check that the site still generates correctly. Do not run these as `./mvnw -f docs <goal>` from the repository root: the forked test JVM locates the Maven workspace from the working directory, resolves the root aggregator pom, and fails with `Failed to determine the Maven artifact` because the aggregator does not include the docs module. See `docs/README.md` for the full contribution guide.
 
 ## Development Conventions
 

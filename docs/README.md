@@ -19,7 +19,7 @@ From this directory:
 ../mvnw quarkus:dev
 ```
 
-The site is available at [http://localhost:8080](http://localhost:8080). Dev mode watches `docs/content` and `docs/templates` and regenerates the affected pages on change. A stylesheet change in `docs/web/` needs a restart of the dev server; it is not always picked up by live reload.
+The site is available at [http://localhost:8090](http://localhost:8090) (using port 8090 in dev mode so it does not conflict with the workshop steps on port 8080). Dev mode watches `docs/content` and `docs/templates` and regenerates the affected pages on change. A stylesheet change in `docs/web/` needs a restart of the dev server; it is not always picked up by live reload.
 
 ## Build and test
 
