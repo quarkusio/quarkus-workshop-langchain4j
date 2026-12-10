@@ -16,7 +16,7 @@
         <skipITs>true</skipITs>
         <surefire-plugin.version>3.6.0</surefire-plugin.version>
         <quarkus-langchain4j.version>1.14.0</quarkus-langchain4j.version>
-        <quarkus-mcp-server.version>2.0.1</quarkus-mcp-server.version>
+        <quarkus-mcp-server.version>2.1.0</quarkus-mcp-server.version>
     </properties>
 
     <dependencyManagement>
