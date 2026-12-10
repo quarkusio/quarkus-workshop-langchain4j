@@ -15,7 +15,7 @@ Not every check belongs in the same place. Two mechanisms look similar because b
 
 A runtime guardrail runs inside a live customer request while the planner is still working. We added deterministic output guardrails in Step 02 to catch malformed JSON, forbidden phrases, and obvious luxury brands. When a check needs more judgment than a static list can provide, a guardrail can call a fast judge model and ask the agent to try again before the customer ever sees the answer.
 
-Offline and asynchronous evaluation runs outside customer requests against saved test cases. Deterministic checks in Java verify required structure in CI, scripted model replies verify that the workflow passes real MCP data between agents, and an asynchronous judge scores completed live plans after the run finishes. Because that evaluation happens after the run finishes, its score never alters a customer's plan, and instead lets us compare runs across prompt, skill, or model changes.
+Offline and asynchronous evaluation runs outside customer requests against saved test cases. Deterministic unit tests verify required structure in CI, scripted model replies verify that the workflow passes real MCP data between agents, and an asynchronous judge scores completed live plans after the run finishes. Because that evaluation happens after the run finishes, its score never alters a customer's plan, and instead lets us compare runs across prompt, skill, or model changes.
 
 ```mermaid
 flowchart LR
@@ -72,7 +72,7 @@ The budget judge returns a verdict and a reason, which we'll represent with a Ja
 
 The judge reads the budget tier together with the vehicle type, model, and the recommending agent's reasoning. Its prompt asks it to reject a recommendation when it is uncertain whether the vehicle fits an economy budget.
 
-Unlike the workflow agents that read and write values in `AgenticScope`, the budget judge is a standalone model helper called directly from Java inside the guardrail. `@RegisterAiService` creates a CDI bean for an interface whose methods send `@SystemMessage` and `@UserMessage` prompts to a configured model (`judgeModel` here) and deserialize the reply into `BudgetVerdict`. It also carries `@ApplicationScoped` because `VehicleAdvisorAgent` runs inside `@ParallelAgent` on worker threads where no HTTP request context is active, so the default `@RequestScoped` scope would fail with `RequestScoped context was not active`.
+Unlike the workflow agents that read and write values in `AgenticScope`, the budget judge is a standalone model helper called directly from the guardrail. `@RegisterAiService` creates a CDI bean for an interface whose methods send `@SystemMessage` and `@UserMessage` prompts to a configured model (`judgeModel` here) and deserialize the reply into `BudgetVerdict`. It also carries `@ApplicationScoped` because `VehicleAdvisorAgent` runs inside `@ParallelAgent` on worker threads where no HTTP request context is active, so the default `@RequestScoped` scope would fail with `RequestScoped context was not active`.
 
 <mark>Update the highlighted lines in `src/main/java/com/tripplanner/guardrails/TripAppropriatenessGuardrail.java` to inject and call the judge:</mark>
 
@@ -101,7 +101,7 @@ The budget judge uses its own model configuration, so you can tune or swap it in
 
 ## Check plan structure offline
 
-Now we shift from runtime guardrails to offline evaluation tests. Before asking any judge to score a live plan, we need to verify that a plan is structurally complete and that our checks catch defects reliably. A missing itinerary day or invalid cost is a definite error, so Java can catch it in milliseconds without calling an LLM or starting containers.
+Now we shift from runtime guardrails to offline evaluation tests. Before asking any judge to score a live plan, we need to verify that a plan is structurally complete and that our checks catch defects reliably. A missing itinerary day or invalid cost is a definite error, so a unit test can catch it in milliseconds without calling an LLM or starting containers.
 
 ### Add the evaluation testing dependency
 
@@ -137,7 +137,7 @@ The Rome example gives us a repeatable question: does a plan for a three-day fam
 {snippet:insert("section-3/step-05/src/main/resources/evaluation/samples.yaml")}
 ```
 
-In `rome-family-three-days`, `parameters` holds the trip request and `expected-output` describes what a satisfactory plan contains, including family-friendly activities and a coastal town. Several itineraries could meet those requirements, so the sample does not prescribe exact wording or stops. The Java checks read the request parameters to verify details such as the number of days, and the Langfuse judge we'll add later compares the generated plan with `expected-output`.
+In `rome-family-three-days`, `parameters` holds the trip request and `expected-output` describes what a satisfactory plan contains, including family-friendly activities and a coastal town. Several itineraries could meet those requirements, so the sample does not prescribe exact wording or stops. The structural tests read the request parameters to verify details such as the number of days, and the Langfuse judge we'll add later compares the generated plan with `expected-output`.
 
 The samples live under `src/main/resources` because both the offline test harness and the Langfuse startup loader read them from there.
 
@@ -244,7 +244,7 @@ Each dependency has a specific role:
 
 ### Write the evaluation rubric
 
-Java can check whether the itinerary has three days, whereas assessing whether its activities suit a family requires judgment. We'll give the Langfuse evaluator a rubric that tells it how to compare the finished plan with the sample's requirements.
+Unit tests can check whether the itinerary has three days, whereas assessing whether its activities suit a family requires judgment. We'll give the Langfuse evaluator a rubric that tells it how to compare the finished plan with the sample's requirements.
 
 <mark>Create `src/main/resources/evaluation/rubric.txt`:</mark>
 
