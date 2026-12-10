@@ -285,7 +285,7 @@ The setup reuses existing objects and updates dataset items by sample name, so r
 
 > [!NOTE]
 > **Using a local OpenAI-compatible endpoint**
-> The judge runs inside the Langfuse worker container, so `localhost` refers to that container rather than your workstation. If `OPENAI_BASE_URL` points to a local service such as Ollama, set the container-reachable host address such as `http://host.docker.internal:11434/v1` in `createLlmConnection()` or in the Langfuse UI's LLM Connections settings. If you use a provider without an OpenAI-compatible endpoint, you can skip the live quality run while keeping the offline and scripted composition suites.
+> The judge runs inside the Langfuse worker container, so `localhost` refers to that container rather than your workstation. Because `createLlmConnection()` forwards `OPENAI_BASE_URL` automatically, set `OPENAI_BASE_URL` to a container-reachable address such as `http://host.docker.internal:11434/v1` for Ollama (or edit the LLM connection in the Langfuse UI). If you use a provider without an OpenAI-compatible endpoint, you can skip the live quality run while keeping the offline and scripted composition suites.
 
 Because vehicle and itinerary research run in parallel, their worker threads do not carry the current OpenTelemetry context by default. Without context propagation, one planning run splits into several unrelated traces. `TracingExecutorSetup` wraps the Quarkus managed executor that LangChain4j uses for parallel branches so every agent call appears under the same planning trace.
 

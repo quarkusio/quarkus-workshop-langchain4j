@@ -68,7 +68,7 @@ jobs:
           cache: maven
       - name: Maven Build for ${{ matrix.app }}
         working-directory: ${{ matrix.app }}
-        run: mvn -B clean verify -Dquarkus.http.host=0.0.0.0 -DskipITs=false
+        run: ./mvnw -B clean verify -Dquarkus.http.host=0.0.0.0 -DskipITs=false
 
 
   docs-build:
