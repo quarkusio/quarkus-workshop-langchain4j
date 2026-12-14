@@ -71,10 +71,13 @@ Also notice that the return type of the `isInjection` method is a double.
 Quarkus LangChain4j can map the return type to the expected output of the AI service.
 While not demonstrated here, it can map LLM response to complex objects using JSON deserialization.
 
+The `@RegisterAiService` annotation disables both RAG (`NoRetrievalAugmentorSupplier`) and chat memory (`NoChatMemoryProviderSupplier`) on this service.
+Each query is checked on its own, without attaching retrieved company terms or carrying over earlier checks.
+
 ## Guardrails to prevent prompt injection
 
 Let's now implement the guardrails to prevent prompt injection.
-Create the `dev.langchain4j.quarkus.workshop.PromptInjectionGuard` class with the following content:
+<mark>Create the `dev.langchain4j.quarkus.workshop.PromptInjectionGuard` class with the following content:</mark>
 
 **PromptInjectionGuard.java**
 ```java
@@ -88,7 +91,7 @@ If the user message does not pass the validation, it will return a failure messa
 without calling the other AI service.
 
 This guardrail uses the `PromptInjectionDetectionService` to detect prompt injection.
-It calls the `isInjection` method of the AI service with the user message.
+It reads the original user message from the invocation context, before RAG appends retrieved terms, and passes that text to `isInjection`.
 We use an arbitrary threshold of 0.7 to determine whether the user message is likely to be a prompt injection attack.
 
 ## Using the guardrail
@@ -97,7 +100,7 @@ Now all we have to do is annotate our `dev.langchain4j.quarkus.workshop.Customer
 annotation highlighted below:
 
 **CustomerSupportAgent.java**
-```java hl_lines="3 28"
+```java hl_lines="3 29"
 {snippet:insert("section-1/step-09/src/main/java/dev/langchain4j/quarkus/workshop/CustomerSupportAgent.java")}
 ```
 
@@ -112,13 +115,13 @@ CustomerSupportAgentWebSocket class a bit.
 <mark>Edit the `dev.langchain4j.quarkus.workshop.CustomerSupportAgentWebSocket` class to become:</mark>
 
 **CustomerSupportAgentWebSocket.java**
-```java hl_lines="3 23-34"
+```java hl_lines="3-4 24-35"
 {snippet:insert("section-1/step-09/src/main/java/dev/langchain4j/quarkus/workshop/CustomerSupportAgentWebSocket.java")}
 ```
 
-We added a `try-catch` block around the call to the `chat` method.
-If the guardrail fails, an exception is thrown and caught here.
-If we do not catch the exception, the WebSocket connection would be closed, and the client would not receive any response (not even an error message).
+Because `chat` returns a `Multi<String>`, failures from the input guardrail arrive on the Mutiny stream instead of being thrown synchronously.
+The `onFailure` handlers recover from `InputGuardrailException` with a rejection message and catch any other stream failure with a fallback reply.
+Without these handlers, a failed guardrail would close the WebSocket connection and leave the client without a response.
 
 ## Testing the guardrail
 
