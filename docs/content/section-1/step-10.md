@@ -405,23 +405,45 @@ The MicroProfile Fault Tolerance spec defines 3 main fault tolerance capabilitie
 * Retry - allows you to set how many times the call should be retried if there's an error, 
 and what delay there should be in between the calls
 
-Now all we have to do is annotate our `dev.langchain4j.quarkus.workshop.CustomerSupportAgent` AI service with the
-following annotations:
+MicroProfile Fault Tolerance applies to single-result methods such as synchronous calls or `Uni`, so we put `@Timeout`, `@Retry`, and `@Fallback` on `PromptInjectionDetectionService.isInjection`.
+Because `CustomerSupportAgent.chat` streams tokens as a `Multi<String>`, we apply timeout, retry, and fallback to the stream itself with Mutiny operators in `CustomerSupportAgentWebSocket`.
 
-**CustomerSupportAgent.java**
-```java hl_lines="3 8-12 38-40 43-51"
-{snippet:insert("section-1/step-10/src/main/java/dev/langchain4j/quarkus/workshop/CustomerSupportAgent.java")}
+<mark>Update `dev.langchain4j.quarkus.workshop.PromptInjectionDetectionService` to add the fault tolerance annotations and fallback method:</mark>
+
+**PromptInjectionDetectionService.java**
+```java hl_lines="6 8-10 64-66 69-72"
+{snippet:insert("section-1/step-10/src/main/java/dev/langchain4j/quarkus/workshop/PromptInjectionDetectionService.java")}
 ```
 
-That's all. To test the implemented fault tolerance, we'll need to 'break' our application.
-You can either turn off your Wi-Fi, set the `@Timeout` value to something very low (e.g. 10), or
-you could set the inference server url to something that won't resolve, e.g. change the `quarkus.langchain4j.openai.base-url` property in your `src/main/resources/application.properties` file to:
+When the detection model times out or fails after three retries, `fallback` logs a warning and returns `-1.0`.
+Valid injection scores stay between `0.0` and `1.0`, so `-1.0` signals that the detector could not run.
+
+<mark>Update `dev.langchain4j.quarkus.workshop.PromptInjectionGuard` so a negative score fails closed instead of letting unverified input reach the main agent:</mark>
+
+**PromptInjectionGuard.java**
+```java hl_lines="22-24"
+{snippet:insert("section-1/step-10/src/main/java/dev/langchain4j/quarkus/workshop/PromptInjectionGuard.java")}
+```
+
+<mark>Now update `dev.langchain4j.quarkus.workshop.CustomerSupportAgentWebSocket` to add Mutiny timeout, retry, and fallback handling on the streamed response:</mark>
+
+**CustomerSupportAgentWebSocket.java**
+```java hl_lines="3 15-16 32-43"
+{snippet:insert("section-1/step-10/src/main/java/dev/langchain4j/quarkus/workshop/CustomerSupportAgentWebSocket.java")}
+```
+
+`ifNoItem().after(Duration.ofSeconds(15)).fail()` bounds how long the stream can wait without emitting a token, and `retry().withBackOff(...).atMost(3)` retries transient model failures without retrying guardrail rejections.
+When the guardrail blocks an actual prompt injection, the first `onFailure` handler returns the rejection message.
+When the model is unreachable or times out, including when `PromptInjectionGuard` fails closed with an `IllegalStateException`, the final `onFailure` handler returns `FALLBACK_RESPONSE`.
+
+To test the implemented fault tolerance, we'll need to 'break' our application.
+You can turn off your Wi-Fi, lower `@Timeout` and `Duration.ofSeconds(15)` to a very small value (such as 10 milliseconds), or set the inference server URL to something that won't resolve by changing `quarkus.langchain4j.openai.base-url` in `src/main/resources/application.properties`:
 
 ```properties
 quarkus.langchain4j.openai.base-url=https://api.example.com/v1/
 ```
 
-It's up to you to decide what your preferred way to create chaos is :).  Once you've done that, run your application and test it with different inputs. You should see that the fallback method is called when the LLM fails to produce a response within the specified timeout. This demonstrates the fault tolerance of our application.
+Once you've done that, run your application and send a message in the chatbot. You should see `PromptInjectionDetectionService` retry and fall back in the logs, and the chatbot respond with the fallback message instead of an error or closed connection.
 
 Don't forget to revert the change you just did!
 

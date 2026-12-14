@@ -118,7 +118,7 @@ The optional value of the annotation can gives more information about the tool, 
 <mark>Let's now modify our AI service interface (`dev.langchain4j.quarkus.workshop.CustomerSupportAgent`):</mark>
 
 **CustomerSupportAgent.java**
-```java hl_lines="7 17-21 23-24"
+```java hl_lines="7 19-22 24"
 {snippet:insert("section-1/step-07/src/main/java/dev/langchain4j/quarkus/workshop/CustomerSupportAgent.java")}
 ```
 
@@ -126,14 +126,6 @@ We have added the `@ToolBox` annotation to the `chat` method.
 It lists the classes that contain the tools that the LLM can call.
 
 Also note that we have added a new placeholder `\{current_date}` in the system prompt, so the LLM knows the current date (and can apply the cancellation policy).
-
-The `chat` method now returns a `String` instead of a `Multi<String>`, so the WebSocket endpoint has to return a `String` too.
-<mark>Update the `onTextMessage` method of the `CustomerSupportAgentWebSocket` class:</mark>
-
-**CustomerSupportAgentWebSocket.java**
-```java
-{snippet:insert("section-1/step-07/src/main/java/dev/langchain4j/quarkus/workshop/CustomerSupportAgentWebSocket.java", "tools")}
-```
 
 > [!NOTE]
 > **Prompt and templates**

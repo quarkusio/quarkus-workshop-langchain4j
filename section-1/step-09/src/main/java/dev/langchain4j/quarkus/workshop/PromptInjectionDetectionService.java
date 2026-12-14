@@ -5,7 +5,9 @@ import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
 import jakarta.enterprise.context.ApplicationScoped;
 
-@RegisterAiService
+@RegisterAiService(
+        retrievalAugmentor = RegisterAiService.NoRetrievalAugmentorSupplier.class,
+        chatMemoryProviderSupplier = RegisterAiService.NoChatMemoryProviderSupplier.class)
 @ApplicationScoped
 public interface PromptInjectionDetectionService {
 

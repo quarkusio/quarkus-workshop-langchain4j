@@ -3,9 +3,15 @@ package dev.langchain4j.quarkus.workshop;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
+import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
+import org.eclipse.microprofile.faulttolerance.Fallback;
+import org.eclipse.microprofile.faulttolerance.Retry;
+import org.eclipse.microprofile.faulttolerance.Timeout;
 
-@RegisterAiService
+@RegisterAiService(
+        retrievalAugmentor = RegisterAiService.NoRetrievalAugmentorSupplier.class,
+        chatMemoryProviderSupplier = RegisterAiService.NoChatMemoryProviderSupplier.class)
 @ApplicationScoped
 public interface PromptInjectionDetectionService {
 
@@ -55,5 +61,13 @@ public interface PromptInjectionDetectionService {
             
             User query: {userQuery}
             """)
+    @Timeout(5000)
+    @Retry(maxRetries = 3, delay = 100)
+    @Fallback(fallbackMethod = "fallback")
     double isInjection(String userQuery);
+
+    default double fallback(String userQuery) {
+        Log.warn("Prompt injection detection failed; failing closed.");
+        return -1.0;
+    }
 }

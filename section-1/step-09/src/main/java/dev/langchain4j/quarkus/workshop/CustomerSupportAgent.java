@@ -7,6 +7,7 @@ import jakarta.enterprise.context.SessionScoped;
 import dev.langchain4j.service.SystemMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
 import io.quarkiverse.langchain4j.ToolBox;
+import io.smallrye.mutiny.Multi;
 
 @SessionScoped
 @RegisterAiService
@@ -28,5 +29,5 @@ public interface CustomerSupportAgent {
     @InputGuardrails(PromptInjectionGuard.class)
     @ToolBox(BookingRepository.class)
     @McpToolBox("weather")
-    String chat(String userMessage);
+    Multi<String> chat(String userMessage);
 }
